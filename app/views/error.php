@@ -1,0 +1,2 @@
+<?php if (!current_user()) { echo '<!DOCTYPE html><meta charset="utf-8"><link rel="stylesheet" href="' . asset('app.css') . '"><div class="card" style="max-width:480px;margin:10vh auto"><h1>' . e($title) . '</h1><p>' . e($msg) . '</p><a class="btn primary" href="' . url('login') . '">Ir al inicio</a></div>'; return; } ?>
+<div class="card empty"><h2><?= (int)$code ?> · <?= e($title) ?></h2><p><?= e($msg) ?></p><a class="btn" href="<?= url('') ?>">Volver al inicio</a></div>

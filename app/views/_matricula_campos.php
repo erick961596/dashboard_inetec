@@ -1,0 +1,28 @@
+<?php $mv = fn($k, $d = '') => old($k, $m[$k] ?? $d); $nueva = empty($m['id']); ?>
+<fieldset><legend>Curso</legend>
+<div class="row">
+  <label class="w2">Curso técnico *<select name="curso_id" required data-curso><option value="">Seleccione…</option>
+    <?php foreach ($cursos as $c): ?><option value="<?= $c['id'] ?>" data-duracion="<?= (int)$c['duracion_meses'] ?>" data-matricula="<?= e($c['matricula_base']) ?>" data-mensualidad="<?= e($c['mensualidad_base']) ?>" <?= $mv('curso_id') == $c['id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option><?php endforeach; ?>
+  </select></label>
+  <label>Modalidad *<select name="modalidad" required><option value="presencial" <?= $mv('modalidad') === 'presencial' ? 'selected' : '' ?>>Presencial</option><option value="virtual" <?= $mv('modalidad') === 'virtual' ? 'selected' : '' ?>>Virtual</option></select></label>
+  <label>Sede *<select name="sede_id" required><?php foreach ($sedes as $s): ?><option value="<?= $s['id'] ?>" <?= $mv('sede_id') == $s['id'] ? 'selected' : '' ?>><?= e($s['nombre']) ?></option><?php endforeach; ?></select></label>
+</div>
+</fieldset>
+<fieldset><legend>Montos</legend>
+<div class="row">
+  <label>Matrícula<input name="monto_matricula" value="<?= e($mv('monto_matricula')) ?>" inputmode="decimal" data-money></label>
+  <label>Descuento a la matrícula<input name="descuento_matricula" value="<?= e($mv('descuento_matricula', '0')) ?>" inputmode="decimal" data-money></label>
+  <label>Mensualidad<input name="mensualidad" value="<?= e($mv('mensualidad')) ?>" inputmode="decimal" data-money></label>
+  <label>Descuento a la mensualidad<input name="descuento_mensualidad" value="<?= e($mv('descuento_mensualidad', '0')) ?>" inputmode="decimal" data-money></label>
+</div>
+<p class="neto" data-neto></p>
+<?php if ($nueva): ?>
+<div class="row">
+  <label>Fecha de matrícula *<input type="date" name="fecha_matricula" value="<?= e($mv('fecha_matricula', date('Y-m-d'))) ?>" required></label>
+  <label>Vence la 1.ª mensualidad *<input type="date" name="primer_vencimiento" value="<?= e($mv('primer_vencimiento', date('Y-m-d', strtotime('first day of next month')))) ?>" required></label>
+  <label>Cantidad de mensualidades *<input type="number" name="cantidad_cuotas" min="0" max="120" value="<?= e($mv('cantidad_cuotas', '12')) ?>" required></label>
+</div>
+<p class="hint">El sistema genera automáticamente la cuota de matrícula y las mensualidades con su fecha de vencimiento (mismo día de cada mes).</p>
+<?php endif; ?>
+<label>Observaciones<textarea name="observaciones" rows="2"><?= e($mv('observaciones')) ?></textarea></label>
+</fieldset>

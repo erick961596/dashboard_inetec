@@ -1,0 +1,4 @@
+config.php
+storage/comprobantes/*
+!storage/comprobantes/.gitkeep
+*.log

@@ -1,0 +1,91 @@
+# Sistema INETEC · Matrículas y gestiones de cobro
+
+Sistema web para INETEC: cada empleado entra con su usuario y contraseña y solo ve lo que su rol le permite.
+Todo queda registrado: quién matriculó, quién editó, quién registró o anuló un pago, quién envió un correo y qué gestión anotó, con fecha y hora.
+
+## Qué incluye
+
+| Módulo | Qué hace |
+|---|---|
+| **Matrícula** | Registro del estudiante (nombre, cédula, nacimiento, teléfonos, correo, provincia/cantón/distrito, dirección exacta), curso técnico, modalidad, sede, matrícula y mensualidad con sus descuentos. Genera solas la cuota de matrícula y las mensualidades con fecha de vencimiento. Avisa si la cédula ya existe. |
+| **Gestiones** | Bitácora por estudiante (llamada, WhatsApp, correo, presencial…) con resultado y nota. Se guarda con fecha, hora y usuario y no se puede editar ni borrar. |
+| **Gestiones de cobro** | Lista de morosos: cuotas vencidas, días de atraso, interés moratorio calculado, total a cobrar y última gestión. Filtro "sin gestión hoy" para que el cobrador vea a quién le falta llamar. Envío de correo de cobro con un clic (queda anotado como gestión). |
+| **Pagos** | Registro de pagos sobre una o varias cuotas, abonos parciales, interés cobrado (si se rebaja queda en auditoría), método, referencia y **comprobante** (imagen o PDF guardado en el servidor). Anulación con motivo obligatorio. |
+| **Panel del dueño** | En tiempo real: total vencido, interés, morosos, cobrado del mes y del día, lo que vence en 7 días, antigüedad de la deuda, actividad de cada empleado y cumpleaños de la semana. |
+| **Reportes Excel** | Descarga inmediata (.xlsx) de morosidad, pagos, matrículas, estudiantes, cuotas por cobrar, gestiones, correos y auditoría. |
+| **Auditoría** | Bitácora completa de quién hizo qué, con los valores antes y después de cada edición. |
+| **Roles y permisos** | Tabla de permisos editable (Administrador, Matrícula, Cobros, y los que cree). Los usuarios se pueden limitar a una sede. |
+| **Correos automáticos** | Cron diario: recordatorio X días antes del vencimiento, aviso de cobro a morosos cada X días y resumen diario al dueño. |
+
+## Requisitos
+
+- PHP **8.1 o superior** (en cPanel: *Select PHP Version* / *MultiPHP Manager*) con las extensiones `pdo_mysql`, `zip`, `fileinfo`, `mbstring` (vienen activas casi siempre).
+- MySQL 5.7+ o MariaDB 10.3+ (la que trae cPanel).
+- Apache con `mod_rewrite` (estándar en cPanel).
+
+## Instalación en cPanel (Banahosting)
+
+1. **Base de datos**: cPanel → *MySQL® Databases* → cree una base (ej. `usuario_inetec`), un usuario con contraseña segura y agréguelo a la base con **ALL PRIVILEGES**.
+2. **Archivos**: suba el contenido de este repositorio a `public_html/` (o a un subdominio como `sistema.inetec.cr`, recomendado). Con *File Manager* puede subir el .zip y extraerlo.
+3. **Configuración**: copie `config.sample.php` como `config.php` y complete `db_name`, `db_user`, `db_pass` y una `cron_key` larga al azar.
+4. **Instalar**: abra `https://su-dominio/instalar`, cree el usuario administrador. Las tablas se crean solas. (También puede importar `install/schema.sql` con phpMyAdmin antes.)
+5. **Permisos de carpeta**: `storage/comprobantes` debe tener permiso de escritura (755 normalmente basta).
+6. Entre con su usuario y vaya a **Sedes y cursos** para cargar los cursos técnicos y **Configuración** para la tasa de interés moratorio y el correo.
+
+> Si instala en una subcarpeta (ej. `public_html/sistema/`), funciona igual: las rutas se ajustan solas.
+
+## Correo
+
+En **Configuración → Correo saliente** use una cuenta de correo creada en cPanel (*Email Accounts*), por ejemplo `cobros@inetec.cr`:
+
+- Servidor SMTP: `mail.inetec.cr` (o el que indique cPanel en *Connect Devices*)
+- Puerto 465 con SSL
+- Usuario: la dirección completa; contraseña: la de esa cuenta
+
+Use el botón **Probar correo** para confirmar. Si deja el servidor SMTP vacío se usa `mail()` de PHP (funciona en cPanel pero llega a spam con más frecuencia).
+
+## Cron (recordatorios automáticos)
+
+cPanel sí tiene cron: **cPanel → Advanced → Cron Jobs**. Agregue uno diario, por ejemplo a las 7:00 am (hora del servidor):
+
+```
+0 7 * * * /usr/local/bin/php /home/USUARIO_CPANEL/public_html/cron/recordatorios.php >/dev/null 2>&1
+```
+
+Si su plan no permite PHP por consola, use esta línea en su lugar:
+
+```
+0 7 * * * wget -q -O /dev/null "https://SU-DOMINIO/tarea-diaria?key=SU_CRON_KEY"
+```
+
+La pantalla de Configuración muestra la última vez que corrió el cron. Cada ejecución queda en la auditoría. Los correos no se duplican: cada cuota recibe un solo recordatorio y los avisos de mora respetan el intervalo configurado.
+
+## Cálculo del interés moratorio
+
+`interés = saldo vencido × (tasa mensual ÷ 100 ÷ 30) × días de atraso`, contado desde el vencimiento y solo cuando el atraso supera los días de gracia. La tasa y los días de gracia se cambian en Configuración (por defecto 2 % mensual y 3 días; **confirme la tasa con INETEC**).
+
+## Respaldos
+
+- Base de datos: cPanel → *Backup* o phpMyAdmin → Exportar (recomendado semanal).
+- Comprobantes: carpeta `storage/comprobantes/`.
+
+## Seguridad
+
+- Contraseñas cifradas (bcrypt), sesión con expiración, protección CSRF en todos los formularios y bloqueo tras 8 intentos fallidos en 15 minutos.
+- Las carpetas `app/`, `storage/`, `install/` y `cron/` están bloqueadas desde la web; los comprobantes solo se ven con sesión y permiso.
+- Use HTTPS (cPanel → SSL/TLS Status → AutoSSL).
+
+## Estructura
+
+```
+index.php            Enrutador (rutas limpias sin extensión)
+.htaccess            Reescritura de URLs y bloqueo de carpetas internas
+config.sample.php    Plantilla de configuración
+app/controllers/     Lógica de cada módulo
+app/views/           Pantallas (PHP + HTML)
+app/lib/             Base de datos, permisos, finanzas, correo, Excel
+assets/              CSS, JS y logo
+cron/                Tarea diaria de recordatorios
+install/schema.sql   Tablas, roles y permisos iniciales
+storage/comprobantes Comprobantes subidos (privado)
+```
