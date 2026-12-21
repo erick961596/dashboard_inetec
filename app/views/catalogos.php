@@ -24,15 +24,16 @@
 
 <section class="card mt-5">
   <h2><?= icon('calendar', 'size-4 text-brand-600') ?>Admisiones</h2>
-  <p class="hint">Una admisión es un grupo que empieza en una fecha. Todos los matriculados en ella pagan el mismo día del mes. Puede ser para un curso y sede en particular o general (vacío = aplica a todos).</p>
+  <p class="hint">Una admisión es un grupo que empieza en una fecha. Todos los matriculados en ella pagan juntos: cada 4 semanas a partir de la fecha de inicio, o el mismo día de cada mes. Puede ser para un curso y sede en particular o general (vacío = aplica a todos).</p>
   <?php $fa = fn($a) => 'adm-' . ($a['id'] ?? 'nueva'); foreach (array_merge($admisiones, [['id' => null]]) as $a): ?><form id="<?= $fa($a) ?>" method="post" action="<?= url('catalogos/admision') ?>"><?= csrf_field() ?><?php if ($a['id']): ?><input type="hidden" name="id" value="<?= $a['id'] ?>"><?php endif; ?></form><?php endforeach; ?>
   <div class="scroll"><table class="tbl compact">
-    <thead><tr><th>Nombre</th><th>Fecha de inicio</th><th>Día de cobro</th><th>Curso</th><th>Sede</th><th class="r">Matrículas</th><th></th></tr></thead>
+    <thead><tr><th>Nombre</th><th>Fecha de inicio</th><th>Cobro</th><th>Día (si es mensual)</th><th>Curso</th><th>Sede</th><th class="r">Matrículas</th><th></th></tr></thead>
     <tbody>
-    <?php foreach (array_merge($admisiones, [['id' => null, 'nombre' => '', 'fecha_inicio' => '', 'dia_cobro' => setting('dia_cobro_general', '1') ?: 1, 'curso_id' => null, 'sede_id' => null, 'activo' => 1, 'matriculas' => '']]) as $a): $f = $fa($a); ?>
+    <?php foreach (array_merge($admisiones, [['id' => null, 'nombre' => '', 'fecha_inicio' => '', 'dia_cobro' => setting('dia_cobro_general', '1') ?: 1, 'frecuencia' => 'cada4', 'curso_id' => null, 'sede_id' => null, 'activo' => 1, 'matriculas' => '']]) as $a): $f = $fa($a); ?>
     <tr class="<?= $a['id'] && !$a['activo'] ? 'opacity-50' : '' ?>">
       <td><input form="<?= $f ?>" name="nombre" value="<?= e($a['nombre']) ?>" placeholder="<?= $a['id'] ? '' : 'Ej.: Admisión Febrero 2027' ?>"></td>
       <td><input form="<?= $f ?>" type="date" name="fecha_inicio" value="<?= e($a['fecha_inicio']) ?>" required></td>
+      <td><select form="<?= $f ?>" name="frecuencia"><?php foreach (frecuencias() as $k => $l): ?><option value="<?= $k ?>" <?= ($a['frecuencia'] ?? 'cada4') === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></td>
       <td><input form="<?= $f ?>" type="number" min="1" max="28" name="dia_cobro" value="<?= (int)$a['dia_cobro'] ?>" class="num sm"></td>
       <td><select form="<?= $f ?>" name="curso_id"><option value="">Todos</option><?php foreach ($cursos as $c) if ($c['activo'] || $c['id'] == $a['curso_id']): ?><option value="<?= $c['id'] ?>" <?= $a['curso_id'] == $c['id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option><?php endif; ?></select></td>
       <td><select form="<?= $f ?>" name="sede_id"><option value="">Todas</option><?php foreach ($sedes as $s): ?><option value="<?= $s['id'] ?>" <?= $a['sede_id'] == $s['id'] ? 'selected' : '' ?>><?= e($s['nombre']) ?></option><?php endforeach; ?></select></td>

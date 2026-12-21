@@ -9,14 +9,26 @@ function dias_atraso(string $vencimiento, ?string $hoy = null): int {
 }
 
 /**
- * Interés moratorio: tasa mensual (%) prorrateada por día sobre el saldo,
- * contada desde el vencimiento, solo si el atraso supera los días de gracia.
+ * Interés moratorio diario: tasa mensual (%) ÷ 30 por cada día de atraso sobre el saldo,
+ * solo si el atraso supera los días de gracia. Los días se cuentan desde que termina la
+ * gracia (mora_interes_desde = 'gracia', por defecto) o desde el vencimiento ('vencimiento').
  */
 function interes_mora(float $saldo, int $dias): float {
     $gracia = (int)setting('mora_dias_gracia', '0');
     $tasa = (float)setting('mora_tasa_mensual', '0');
     if ($saldo <= 0 || $dias <= $gracia || $tasa <= 0) return 0.0;
-    return round($saldo * ($tasa / 100) / 30 * $dias, 2);
+    $cobrables = setting('mora_interes_desde', 'gracia') === 'vencimiento' ? $dias : $dias - $gracia;
+    return round($saldo * ($tasa / 100) / 30 * $cobrables, 2);
+}
+
+/** Frecuencias de cobro de las mensualidades. */
+function frecuencias(): array { return ['mensual' => 'Mismo día de cada mes', 'cada4' => 'Cada 4 semanas']; }
+
+/** Primer cobro de una admisión cada 4 semanas: la fecha de la serie (inicio + 28·k) en o después de $desde. */
+function primer_cobro_cada4(string $inicio, string $desde): string {
+    $d = new DateTime($inicio); $h = new DateTime($desde);
+    while ($d < $h) $d->modify('+28 day');
+    return $d->format('Y-m-d');
 }
 
 /** Enriquecer filas de cuotas con saldo, días de atraso e interés. */
@@ -37,10 +49,15 @@ function generar_cuotas(int $matriculaId, array $m): void {
     $netoMes = max(0, (float)$m['mensualidad'] - (float)$m['descuento_mensualidad']);
     $first = new DateTime($m['primer_vencimiento']);
     $day = (int)$first->format('d');
+    $cada4 = ($m['frecuencia'] ?? 'mensual') === 'cada4';
     for ($i = 1; $i <= (int)$m['cantidad_cuotas']; $i++) {
-        $d = (clone $first)->modify('first day of this month')->modify('+' . ($i - 1) . ' month');
-        $last = (int)$d->format('t');
-        $d->setDate((int)$d->format('Y'), (int)$d->format('m'), min($day, $last));
+        if ($cada4) {
+            $d = (clone $first)->modify('+' . (28 * ($i - 1)) . ' day');
+        } else {
+            $d = (clone $first)->modify('first day of this month')->modify('+' . ($i - 1) . ' month');
+            $last = (int)$d->format('t');
+            $d->setDate((int)$d->format('Y'), (int)$d->format('m'), min($day, $last));
+        }
         q('INSERT INTO cuotas (matricula_id, numero, concepto, fecha_vencimiento, monto, estado) VALUES (?,?,?,?,?,?)',
           [$matriculaId, $i, 'Mensualidad ' . $i, $d->format('Y-m-d'), $netoMes, $netoMes > 0 ? 'pendiente' : 'pagada']);
     }

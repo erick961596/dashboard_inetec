@@ -5,8 +5,9 @@ foreach ($campos as $k) if (($v = old($k, null)) !== null && $v !== '') $vals[$k
 $cfg = [
   'cursos' => array_map(fn($c) => ['id' => (int)$c['id'], 'nombre' => $c['nombre'], 'duracion_meses' => (int)$c['duracion_meses'], 'matricula_base' => (float)$c['matricula_base'], 'mensualidad_base' => (float)$c['mensualidad_base']], $cursos),
   'sedes' => array_map(fn($s) => ['id' => (int)$s['id'], 'nombre' => $s['nombre']], $sedes),
-  'admisiones' => array_map(fn($a) => ['id' => (int)$a['id'], 'nombre' => $a['nombre'], 'fecha_inicio' => $a['fecha_inicio'], 'dia_cobro' => (int)$a['dia_cobro'], 'curso_id' => $a['curso_id'] ? (int)$a['curso_id'] : null, 'sede_id' => $a['sede_id'] ? (int)$a['sede_id'] : null], $admisiones),
+  'admisiones' => array_map(fn($a) => ['id' => (int)$a['id'], 'nombre' => $a['nombre'], 'fecha_inicio' => $a['fecha_inicio'], 'dia_cobro' => (int)$a['dia_cobro'], 'frecuencia' => $a['frecuencia'] ?? 'mensual', 'curso_id' => $a['curso_id'] ? (int)$a['curso_id'] : null, 'sede_id' => $a['sede_id'] ? (int)$a['sede_id'] : null], $admisiones),
   'diaCobroGeneral' => (int)setting('dia_cobro_general', '0'),
+  'frecuenciaGeneral' => setting('frecuencia_cobro_general', 'mensual'),
   'tipo' => $tipo,
   'cantones' => cantones_cr(),
   'values' => $vals,
@@ -151,21 +152,26 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
       <p class="mb-2 text-[13px] font-medium text-slate-700">Admisión</p>
       <div class="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <button type="button" @click="f.admision_id = ''" class="rounded-2xl border-2 p-3 text-left transition" :class="!f.admision_id ? 'border-brand-600 bg-brand-50/60' : 'border-slate-200 hover:border-brand-200'">
-          <span class="block font-medium text-slate-900">Sin admisión</span><span class="block text-xs text-slate-500" x-text="diaGeneral ? 'Cobro general: día ' + diaGeneral + ' de cada mes' : 'Fecha de cobro manual'"></span></button>
+          <span class="block font-medium text-slate-900">Sin admisión</span><span class="block text-xs text-slate-500" x-text="frecuenciaGeneral === 'cada4' ? 'Cobro cada 4 semanas desde la fecha que elija' : (diaGeneral ? 'Cobro general: día ' + diaGeneral + ' de cada mes' : 'Fecha de cobro manual')"></span></button>
         <template x-for="a in admisionesCurso" :key="a.id">
           <button type="button" @click="f.admision_id = String(a.id)" class="rounded-2xl border-2 p-3 text-left transition" :class="String(f.admision_id) === String(a.id) ? 'border-brand-600 bg-brand-50/60' : 'border-slate-200 hover:border-brand-200'">
-            <span class="block font-medium text-slate-900" x-text="a.nombre"></span><span class="block text-xs text-slate-500" x-text="'Inicia ' + fmtDate(a.fecha_inicio) + ' · cobro día ' + a.dia_cobro"></span></button>
+            <span class="block font-medium text-slate-900" x-text="a.nombre"></span><span class="block text-xs text-slate-500" x-text="'Inicia ' + fmtDate(a.fecha_inicio) + ' · ' + admisionCobro(a)"></span></button>
         </template>
+      </div>
+      <input type="hidden" name="frecuencia" :value="f.frecuencia">
+      <div class="mb-4 flex flex-wrap items-center gap-2 text-[13px]" x-show="!admision">
+        <span class="font-medium text-slate-700">Frecuencia de cobro:</span>
+        <?php foreach (frecuencias() as $k => $l): ?><button type="button" class="rounded-full border px-3 py-1.5 text-xs transition" :class="f.frecuencia === '<?= $k ?>' ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300'" @click="f.frecuencia = '<?= $k ?>'"><?= e($l) ?></button><?php endforeach; ?>
       </div>
       <div class="form"><div class="row">
         <label>Fecha de matrícula *<input type="date" name="fecha_matricula" x-model="f.fecha_matricula" <?= $cls('fecha_matricula') ?>><?= $err('fecha_matricula') ?></label>
-        <label>Vence la 1.ª mensualidad *<input type="date" name="primer_vencimiento" x-model="f.primer_vencimiento" @input="pvManual = true" <?= $cls('primer_vencimiento') ?>>
-          <span class="text-xs font-normal text-slate-500" x-show="diaCobro && !pvManual" x-text="'Calculado: día ' + diaCobro + (admision ? ' (' + admision.nombre + ')' : ' (día de cobro general)')"></span>
-          <button type="button" class="text-left text-xs font-normal text-brand-600" x-show="pvManual && diaCobro" x-cloak @click="pvManual = false; recalcVencimiento()">Volver al día de cobro</button><?= $err('primer_vencimiento') ?></label>
+        <label><span x-text="cada4 && !admision ? 'Primer cobro (luego cada 4 semanas) *' : 'Vence la 1.ª mensualidad *'"></span><input type="date" name="primer_vencimiento" x-model="f.primer_vencimiento" @input="pvManual = true" <?= $cls('primer_vencimiento') ?>>
+          <span class="text-xs font-normal text-slate-500" x-show="autoCalc && !pvManual" x-text="calcTexto"></span>
+          <button type="button" class="text-left text-xs font-normal text-brand-600" x-show="pvManual && autoCalc" x-cloak @click="pvManual = false; recalcVencimiento()">Volver a la fecha calculada</button><?= $err('primer_vencimiento') ?></label>
         <label>Cantidad de mensualidades<div class="flex items-center gap-2"><button type="button" class="btn px-3" @click="f.cantidad_cuotas = String(Math.max(0, nCuotas - 1))">−</button><input name="cantidad_cuotas" x-model="f.cantidad_cuotas" inputmode="numeric" class="text-center tabular-nums"><button type="button" class="btn px-3" @click="f.cantidad_cuotas = String(Math.min(120, nCuotas + 1))">+</button></div></label>
       </div></div>
       <div class="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
-        <span>Paga los días <strong x-text="diaPago || '—'"></strong> de cada mes</span>
+        <span>Paga <strong x-text="cobroTexto"></strong></span>
         <span>Última cuota: <strong x-text="ultimaCuota ? fmtDate(ultimaCuota) : '—'"></strong></span>
         <span class="ml-auto">Total del curso: <strong class="tabular-nums" x-text="money(totalCurso)"></strong></span>
       </div>
@@ -218,7 +224,7 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
           <div class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             <div><p class="text-xs text-slate-500">Matrícula</p><p class="font-semibold tabular-nums" x-text="money(netoMat)"></p></div>
             <div><p class="text-xs text-slate-500">Mensualidad</p><p class="font-semibold tabular-nums" x-text="money(netoMes)"></p></div>
-            <div><p class="text-xs text-slate-500">Cuotas</p><p class="font-semibold" x-text="nCuotas + ' · cobro día ' + (diaPago || '—')"></p></div>
+            <div><p class="text-xs text-slate-500">Cuotas</p><p class="font-semibold" x-text="nCuotas + ' · ' + cobroTexto"></p></div>
             <div><p class="text-xs text-slate-500">Total del curso</p><p class="font-semibold tabular-nums text-brand-700" x-text="money(totalCurso)"></p></div>
           </div></div>
       </div>
@@ -251,7 +257,7 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
         <p class="flex justify-between"><span class="text-slate-500">Modalidad</span><span class="font-medium capitalize" x-text="f.modalidad"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Matrícula</span><span class="font-medium tabular-nums" x-text="money(netoMat)"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Mensualidad</span><span class="font-medium tabular-nums" x-text="money(netoMes) + ' × ' + nCuotas"></span></p>
-        <p class="flex justify-between"><span class="text-slate-500">Día de cobro</span><span class="font-medium" x-text="diaPago ? 'día ' + diaPago : '—'"></span></p>
+        <p class="flex justify-between"><span class="text-slate-500">Cobro</span><span class="font-medium" x-text="cobroTexto"></span></p>
         <p class="flex justify-between gap-2" x-show="admision"><span class="text-slate-500">Admisión</span><span class="text-right font-medium" x-text="admision?.nombre"></span></p>
       </div>
       <div class="rounded-2xl bg-brand-600 p-4 text-white" x-show="tipo !== 'prospecto'"><p class="text-xs text-brand-100">Total del curso</p><p class="text-2xl font-semibold tabular-nums" x-text="money(totalCurso)"></p></div>

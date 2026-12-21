@@ -109,6 +109,15 @@ storage/comprobantes Comprobantes subidos (privado)
 ## Prospectos, admisiones y día de cobro
 
 - **Prospectos**: en *Nueva matrícula* se elige "Prospecto" para guardar a un interesado sin matricularlo (la cédula es opcional). Se registra el curso o técnico de interés; si no se ofrece todavía, se elige "Otro curso" y se escribe. Se gestionan en *Prospectos* (estado, origen, próximo contacto) y con "Matricular" se convierten en estudiantes.
-- **Admisiones** (*Catálogos*): cada admisión tiene fecha de inicio y día de cobro (1–28). Las mensualidades de las matrículas de esa admisión vencen ese día de cada mes.
-- **Día de cobro general** (*Configuración*): se usa cuando la matrícula no tiene admisión. Vacío = se cobra según la fecha de matrícula.
+- **Admisiones** (*Catálogos*): cada admisión tiene fecha de inicio y frecuencia de cobro. Por defecto se cobra **cada 4 semanas a partir de la fecha de inicio** (inicio, inicio + 28 días, …); también puede ser el mismo día de cada mes (1–28).
+- **Cobro sin admisión** (*Configuración*): frecuencia general (mensual con día fijo, o cada 4 semanas desde la fecha que se elija al matricular).
+
+## Correos automáticos de cobro
+
+El cron diario envía, por cada cuota pendiente de un estudiante con correo:
+1. **Recordatorio** N días antes del vencimiento (por defecto 3).
+2. **Aviso el día del vencimiento**, indicando los días de gracia y la tasa de interés.
+3. Pasada la gracia, el **aviso de cobro** a morosos (se repite cada X días).
+
+Los textos se editan en *Configuración → Plantillas* (variables `{nombre} {curso} {modalidad} {concepto} {monto} {vencimiento} {gracia} {tasa}` …). El interés moratorio es diario: saldo × tasa mensual ÷ 30 por día de atraso, contado desde el fin de la gracia (o desde el vencimiento, según Configuración). Por defecto 10% mensual y 3 días de gracia.
 - **Actualización de base de datos**: al subir una versión nueva, las tablas se actualizan solas en la primera visita (`app/lib/migraciones.php`); no hay que reinstalar.

@@ -113,25 +113,25 @@ function admision_save(): void {
     require_perm('catalogos.admin');
     $id = (int)input('id');
     $f = (string)input('fecha_inicio');
-    $d = ['nombre' => mb_substr(trim((string)input('nombre')), 0, 120), 'fecha_inicio' => $f, 'dia_cobro' => min(28, max(1, (int)input('dia_cobro'))),
+    $d = ['nombre' => mb_substr(trim((string)input('nombre')), 0, 120), 'fecha_inicio' => $f, 'dia_cobro' => min(28, max(1, (int)input('dia_cobro') ?: 1)), 'frecuencia' => input('frecuencia') === 'mensual' ? 'mensual' : 'cada4',
           'curso_id' => (int)input('curso_id') ?: null, 'sede_id' => (int)input('sede_id') ?: null, 'activo' => input('activo') === '0' ? 0 : 1];
     if (!valid_date($f)) { flash('error', 'Indique la fecha de inicio de la admisión.'); redirect('catalogos'); }
     if ($d['nombre'] === '') $d['nombre'] = 'Admisión ' . fdate($f);
     if ($id) {
         $a = row('SELECT * FROM admisiones WHERE id = ?', [$id]) ?? abort(404);
-        q('UPDATE admisiones SET nombre = ?, fecha_inicio = ?, dia_cobro = ?, curso_id = ?, sede_id = ?, activo = ? WHERE id = ?', [...array_values($d), $id]);
+        q('UPDATE admisiones SET nombre = ?, fecha_inicio = ?, dia_cobro = ?, frecuencia = ?, curso_id = ?, sede_id = ?, activo = ? WHERE id = ?', [...array_values($d), $id]);
         audit('editar', 'admision', $id, "Editó la admisión {$d['nombre']}", array_intersect_key($a, $d), $d);
     } else {
-        q('INSERT INTO admisiones (nombre, fecha_inicio, dia_cobro, curso_id, sede_id, activo) VALUES (?,?,?,?,?,?)', array_values($d));
-        audit('crear', 'admision', (int)db()->lastInsertId(), "Creó la admisión {$d['nombre']} (inicia " . fdate($f) . ", cobro los días {$d['dia_cobro']})", null, $d);
+        q('INSERT INTO admisiones (nombre, fecha_inicio, dia_cobro, frecuencia, curso_id, sede_id, activo) VALUES (?,?,?,?,?,?,?)', array_values($d));
+        audit('crear', 'admision', (int)db()->lastInsertId(), "Creó la admisión {$d['nombre']} (inicia " . fdate($f) . ', ' . ($d['frecuencia'] === 'cada4' ? 'cobro cada 4 semanas' : "cobro los días {$d['dia_cobro']}") . ')', null, $d);
     }
     flash('ok', 'Admisión guardada.');
     redirect('catalogos');
 }
 
-const CONFIG_CAMPOS = ['institucion_nombre','dia_cobro_general','moneda','mora_tasa_mensual','mora_dias_gracia','comprobante_obligatorio','recordatorio_dias_antes','recordatorio_auto_mora','recordatorio_mora_cada_dias',
+const CONFIG_CAMPOS = ['institucion_nombre','dia_cobro_general','frecuencia_cobro_general','moneda','mora_interes_desde','mora_tasa_mensual','mora_dias_gracia','comprobante_obligatorio','recordatorio_dias_antes','recordatorio_auto_mora','recordatorio_mora_cada_dias',
     'correo_remitente','correo_remitente_nombre','correo_copia_admin','smtp_host','smtp_puerto','smtp_seguridad','smtp_usuario','smtp_clave',
-    'plantilla_recordatorio_asunto','plantilla_recordatorio_cuerpo','plantilla_cobro_asunto','plantilla_cobro_cuerpo'];
+    'plantilla_recordatorio_asunto','plantilla_recordatorio_cuerpo','plantilla_cobro_asunto','plantilla_cobro_cuerpo','plantilla_vencimiento_asunto','plantilla_vencimiento_cuerpo'];
 
 function config_form(): void {
     require_perm('config.admin');
@@ -150,6 +150,8 @@ function config_save(): void {
         if ($k === 'smtp_clave' && $v === '') continue; // dejar en blanco = no cambiar
         if (in_array($k, ['mora_tasa_mensual'], true)) $v = (string)max(0, (float)str_replace(',', '.', $v));
         if (in_array($k, ['mora_dias_gracia','recordatorio_dias_antes','recordatorio_mora_cada_dias','smtp_puerto'], true)) $v = (string)max(0, (int)$v);
+        if ($k === 'frecuencia_cobro_general' && !isset(frecuencias()[$v])) $v = 'mensual';
+        if ($k === 'mora_interes_desde' && $v !== 'vencimiento') $v = 'gracia';
         if ($k === 'dia_cobro_general') $v = $v === '' ? '' : (string)min(28, max(1, (int)$v));
         $old = setting($k);
         if ($old === $v) continue;

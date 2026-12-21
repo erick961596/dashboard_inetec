@@ -14,6 +14,16 @@ export function primerDiaCobro(desde, dia) {
   return iso(d);
 }
 
+/** Primer cobro de una serie cada 4 semanas que empieza en `inicio`, en o después de `desde`. */
+export function primerCobroCada4(inicio, desde) {
+  if (!inicio) return '';
+  const d = parse(inicio), h = parse(desde || inicio);
+  while (d < h) d.setDate(d.getDate() + 28);
+  return iso(d);
+}
+const sumarDias = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
 const LABELS = { est: 'Persona', contacto: 'Contacto', curso: 'Curso', pagos: 'Pagos', interes: 'Interés', confirmar: 'Confirmar' };
 
 export function matriculaWizard(cfg = {}) {
@@ -24,13 +34,14 @@ export function matriculaWizard(cfg = {}) {
     sedes: cfg.sedes || [],
     admisiones: cfg.admisiones || [],
     diaGeneral: Number(cfg.diaCobroGeneral) || 0,
+    frecuenciaGeneral: cfg.frecuenciaGeneral === 'cada4' ? 'cada4' : 'mensual',
     cantones: cfg.cantones || {},
     existente: cfg.existente || null,
     f: Object.assign({
       estudiante_id: '', nombre: '', cedula: '', cedula_existente: '', fecha_nacimiento: '', telefono1: '', telefono2: '', email: '',
       provincia: '', canton: '', distrito: '', direccion: '',
       curso_id: '', modalidad: 'presencial', sede_id: '', admision_id: '', monto_matricula: '', descuento_matricula: '0', mensualidad: '', descuento_mensualidad: '0',
-      fecha_matricula: iso(new Date()), primer_vencimiento: '', cantidad_cuotas: '12', observaciones: '', gestion_canal: 'Presencial', gestion_nota: '',
+      fecha_matricula: iso(new Date()), primer_vencimiento: '', cantidad_cuotas: '12', frecuencia: cfg.frecuenciaGeneral === 'cada4' ? 'cada4' : 'mensual', observaciones: '', gestion_canal: 'Presencial', gestion_nota: '',
       curso_interes_id: '', curso_interes_texto: '', sede_interes_id: '', modalidad_interes: '', origen: '', proximo_contacto: '', prospecto_estado: 'nuevo',
     }, cfg.values || {}),
     pvManual: !!(cfg.values && cfg.values.primer_vencimiento),
@@ -51,8 +62,13 @@ export function matriculaWizard(cfg = {}) {
         if (this.existente.modalidad_interes) this.f.modalidad = this.existente.modalidad_interes;
         this.step = this.keys.indexOf('curso') + 1;
       }
+      if (this.admision && !cfg.values?.frecuencia) this.f.frecuencia = this.admision.frecuencia || 'mensual';
       if (!this.pvManual) this.recalcVencimiento();
-      this.$watch('f.admision_id', () => { this.pvManual = false; this.recalcVencimiento(); });
+      this.$watch('f.admision_id', () => {
+        this.f.frecuencia = this.admision ? (this.admision.frecuencia || 'mensual') : this.frecuenciaGeneral;
+        this.pvManual = false; this.recalcVencimiento();
+      });
+      this.$watch('f.frecuencia', () => { if (!this.pvManual) this.recalcVencimiento(); });
       this.$watch('f.fecha_matricula', () => { if (!this.pvManual) this.recalcVencimiento(); });
       this.$watch('step', () => this.$nextTick(() => {
         this.$root.querySelector(`[data-step="${this.key}"] input:not([type=hidden]), [data-step="${this.key}"] select`)?.focus({ preventScroll: true });
@@ -87,11 +103,28 @@ export function matriculaWizard(cfg = {}) {
     get nCuotas() { return Math.max(0, Math.min(120, parseInt(this.f.cantidad_cuotas || '0', 10) || 0)); },
     get totalCurso() { return this.netoMat + this.netoMes * this.nCuotas; },
     get diaCobro() { return this.admision ? Number(this.admision.dia_cobro) : this.diaGeneral; },
+    get cada4() { return this.f.frecuencia === 'cada4'; },
+    /** Si el primer vencimiento se calcula solo (y no lo escogió el usuario). */
+    get autoCalc() { return this.cada4 ? !!this.admision : !!this.diaCobro; },
+    get calcTexto() {
+      if (this.cada4) return this.admision ? 'Calculado: cada 4 semanas desde el inicio de ' + this.admision.nombre + ' (' + fmtDate(this.admision.fecha_inicio) + ')' : '';
+      return this.diaCobro ? 'Calculado: día ' + this.diaCobro + (this.admision ? ' (' + this.admision.nombre + ')' : ' (día de cobro general)') : '';
+    },
+    get cobroTexto() {
+      if (!this.f.primer_vencimiento) return '—';
+      if (this.cada4) return 'cada 4 semanas (' + DIAS[parse(this.f.primer_vencimiento).getDay()] + ')';
+      return 'día ' + this.diaPago + ' de cada mes';
+    },
+    admisionCobro(a) { return a.frecuencia === 'cada4' ? 'cobro cada 4 semanas' : 'cobro día ' + a.dia_cobro; },
     get plan() {
       const out = [];
       if (this.netoMat > 0) out.push({ n: 0, concepto: 'Matrícula', fecha: this.f.fecha_matricula, monto: this.netoMat });
       if (!this.f.primer_vencimiento) return out;
       const [y, m, d] = this.f.primer_vencimiento.split('-').map(Number);
+      if (this.cada4) {
+        for (let i = 1; i <= this.nCuotas; i++) out.push({ n: i, concepto: 'Mensualidad ' + i, fecha: sumarDias(this.f.primer_vencimiento, 28 * (i - 1)), monto: this.netoMes });
+        return out;
+      }
       for (let i = 1; i <= this.nCuotas; i++) {
         const base = new Date(y, m - 1 + (i - 1), 1);
         const last = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
@@ -105,6 +138,11 @@ export function matriculaWizard(cfg = {}) {
     fmtDate, money: n => window.money(n),
 
     recalcVencimiento() {
+      if (this.cada4) {
+        if (this.admision) this.f.primer_vencimiento = primerCobroCada4(this.admision.fecha_inicio, this.f.fecha_matricula);
+        else if (this.f.fecha_matricula) this.f.primer_vencimiento = sumarDias(this.f.fecha_matricula, 28);
+        return;
+      }
       const desde = this.admision ? (this.admision.fecha_inicio > this.f.fecha_matricula ? this.admision.fecha_inicio : this.f.fecha_matricula) : this.f.fecha_matricula;
       if (this.diaCobro) this.f.primer_vencimiento = primerDiaCobro(desde, this.diaCobro);
       else if (!this.f.primer_vencimiento) { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); this.f.primer_vencimiento = iso(d); }

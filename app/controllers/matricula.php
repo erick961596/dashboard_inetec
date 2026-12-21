@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const CAMPOS_ESTUDIANTE = ['nombre','cedula','fecha_nacimiento','email','telefono1','telefono2','provincia','canton','distrito','direccion'];
-const CAMPOS_MATRICULA = ['curso_id','sede_id','admision_id','modalidad','fecha_matricula','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','cantidad_cuotas','primer_vencimiento','observaciones'];
+const CAMPOS_MATRICULA = ['curso_id','sede_id','admision_id','modalidad','fecha_matricula','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','cantidad_cuotas','frecuencia','primer_vencimiento','observaciones'];
 
 function estudiantes_index(): void {
     require_perm('estudiantes.ver');
@@ -64,6 +64,7 @@ function leer_matricula(): array {
     foreach (CAMPOS_MATRICULA as $k) $m[$k] = trim((string)($_POST[$k] ?? ''));
     foreach (['monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad'] as $k) $m[$k] = money_in($m[$k]);
     $m['curso_id'] = (int)$m['curso_id']; $m['sede_id'] = (int)$m['sede_id']; $m['admision_id'] = (int)$m['admision_id'] ?: null; $m['cantidad_cuotas'] = (int)$m['cantidad_cuotas'];
+    if (!isset(frecuencias()[$m['frecuencia']])) $m['frecuencia'] = 'mensual';
     $m['observaciones'] = $m['observaciones'] === '' ? null : $m['observaciones'];
     return $m;
 }

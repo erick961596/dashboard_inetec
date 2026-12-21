@@ -2,6 +2,7 @@
 /**
  * Tarea programada diaria (cron de cPanel). Envía:
  *  1. Recordatorios N días antes del vencimiento de cada cuota.
+ *  1b. Aviso el mismo día del vencimiento (con días de gracia y tasa de interés).
  *  2. Avisos de cobro a estudiantes con atraso (cada X días).
  *  3. Resumen diario de morosidad al correo del dueño (opcional).
  *
@@ -29,22 +30,41 @@ $gestion = function (int $estId, string $nota, string $resultado) {
     q('INSERT INTO gestiones (estudiante_id, area, canal, resultado, nota, usuario_id) VALUES (?,?,?,?,?,NULL)', [$estId, 'cobro', 'Correo', $resultado, $nota]);
 };
 
-// 1. Recordatorios previos al vencimiento
+// Datos de la cuota para las plantillas
+$sqlCuotas = "SELECT c.*, e.id AS estudiante_id, e.nombre, e.email, cu.nombre AS curso, m.modalidad FROM cuotas c
+    JOIN matriculas m ON m.id = c.matricula_id JOIN estudiantes e ON e.id = m.estudiante_id JOIN cursos cu ON cu.id = m.curso_id
+    WHERE c.estado = 'pendiente' AND m.estado = 'activa' AND e.email IS NOT NULL AND e.email <> ''";
+$varsCuota = fn(array $c) => ['nombre' => $c['nombre'], 'curso' => $c['curso'], 'modalidad' => $c['modalidad'], 'concepto' => mb_strtolower($c['concepto']),
+    'monto' => money((float)$c['monto'] - (float)$c['pagado']), 'vencimiento' => fdate($c['fecha_vencimiento']),
+    'gracia' => (int)setting('mora_dias_gracia', '0'), 'tasa' => rtrim(rtrim(number_format((float)setting('mora_tasa_mensual', '0'), 2, '.', ''), '0'), '.')];
+
+// 1. Recordatorios previos al vencimiento (una vez por cuota; si el cron falló un día, sale al siguiente)
 $dias = (int)setting('recordatorio_dias_antes', '3');
 if ($dias > 0) {
-    $cuotas = rows("SELECT c.*, e.id AS estudiante_id, e.nombre, e.email, cu.nombre AS curso FROM cuotas c
-        JOIN matriculas m ON m.id = c.matricula_id JOIN estudiantes e ON e.id = m.estudiante_id JOIN cursos cu ON cu.id = m.curso_id
-        WHERE c.estado = 'pendiente' AND m.estado = 'activa' AND c.fecha_vencimiento BETWEEN CURDATE() AND (CURDATE() + INTERVAL ? DAY)
-        AND e.email IS NOT NULL AND e.email <> ''
+    $cuotas = rows("$sqlCuotas AND c.fecha_vencimiento BETWEEN (CURDATE() + INTERVAL 1 DAY) AND (CURDATE() + INTERVAL ? DAY)
         AND NOT EXISTS (SELECT 1 FROM correos x WHERE x.cuota_id = c.id AND x.tipo = 'recordatorio' AND x.estado = 'enviado')", [$dias]);
     foreach ($cuotas as $c) {
-        $vars = ['nombre' => $c['nombre'], 'curso' => $c['curso'], 'concepto' => mb_strtolower($c['concepto']), 'monto' => money((float)$c['monto'] - (float)$c['pagado']), 'vencimiento' => fdate($c['fecha_vencimiento'])];
+        $vars = $varsCuota($c);
         $err = send_and_log((int)$c['estudiante_id'], 'recordatorio', $c['email'], plantilla(setting('plantilla_recordatorio_asunto'), $vars), plantilla(setting('plantilla_recordatorio_cuerpo'), $vars), null, (int)$c['id']);
         if ($err) { $errores++; $out("ERROR recordatorio {$c['email']}: $err"); continue; }
         $enviados++;
         $gestion((int)$c['estudiante_id'], "Recordatorio automático enviado a {$c['email']}: {$c['concepto']} vence el " . fdate($c['fecha_vencimiento']) . '.', 'Espera respuesta');
     }
     $out('Recordatorios previos: ' . count($cuotas));
+}
+
+// 1b. Aviso el día del vencimiento
+if (setting('plantilla_vencimiento_cuerpo')) {
+    $cuotas = rows("$sqlCuotas AND c.fecha_vencimiento = CURDATE()
+        AND NOT EXISTS (SELECT 1 FROM correos x WHERE x.cuota_id = c.id AND x.tipo = 'vencimiento' AND x.estado = 'enviado')");
+    foreach ($cuotas as $c) {
+        $vars = $varsCuota($c);
+        $err = send_and_log((int)$c['estudiante_id'], 'vencimiento', $c['email'], plantilla(setting('plantilla_vencimiento_asunto'), $vars), plantilla(setting('plantilla_vencimiento_cuerpo'), $vars), null, (int)$c['id']);
+        if ($err) { $errores++; $out("ERROR vencimiento {$c['email']}: $err"); continue; }
+        $enviados++;
+        $gestion((int)$c['estudiante_id'], "Aviso automático enviado a {$c['email']}: {$c['concepto']} vence hoy " . fdate($c['fecha_vencimiento']) . '.', 'Espera respuesta');
+    }
+    $out('Avisos de vencimiento: ' . count($cuotas));
 }
 
 // 2. Avisos de cobro por atraso

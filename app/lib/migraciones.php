@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Actualizaciones de la base de datos. Se aplican solas (una vez) al entrar al sistema,
  * así una instalación existente en cPanel no necesita correr SQL a mano.
  */
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 function migraciones(): array {
     return [
@@ -36,6 +36,20 @@ function migraciones(): array {
             "INSERT IGNORE INTO configuracion (clave, valor) VALUES ('dia_cobro_general', '1')",
             "INSERT IGNORE INTO permisos (clave, descripcion, grupo) VALUES ('prospectos.ver', 'Ver y dar seguimiento a prospectos', 'Matrícula')",
             "INSERT IGNORE INTO rol_permisos (rol_id, permiso_id) SELECT r.id, p.id FROM roles r JOIN permisos p ON p.clave = 'prospectos.ver' WHERE r.id IN (1, 2)",
+        ],
+        3 => [
+            "ALTER TABLE admisiones ADD COLUMN frecuencia VARCHAR(10) NOT NULL DEFAULT 'cada4' AFTER dia_cobro",
+            // Pedido de INETEC: en una admisión se cobra cada 4 semanas desde su fecha de inicio
+            "UPDATE admisiones SET frecuencia = 'cada4'",
+            "ALTER TABLE matriculas ADD COLUMN frecuencia VARCHAR(10) NOT NULL DEFAULT 'mensual' AFTER cantidad_cuotas",
+            "INSERT IGNORE INTO configuracion (clave, valor) VALUES ('frecuencia_cobro_general', 'mensual'), ('mora_interes_desde', 'gracia'),
+                ('plantilla_vencimiento_asunto', 'Su {concepto} vence hoy - {institucion}'),
+                ('plantilla_vencimiento_cuerpo', 'Estimado(a) {nombre}:\\n\\nEl Instituto {institucion} le recuerda que la {concepto} del {curso}, en modalidad {modalidad}, vence hoy {vencimiento}.\\n\\nMonto: {monto}\\n\\nTendrá {gracia} días de gracia para cancelar sin interés moratorio. Luego de esa fecha se cobrará un {tasa}% mensual sobre el saldo adeudado, calculado por día de atraso.\\n\\nSi ya realizó el pago, por favor envíenos el comprobante.\\n\\nSaludos,\\nInstituto {institucion}')",
+            // Valores pedidos por INETEC (solo si siguen los de fábrica)
+            "UPDATE configuracion SET valor = '10' WHERE clave = 'mora_tasa_mensual' AND valor = '2'",
+            "UPDATE configuracion SET valor = 'Recordatorio: su {concepto} vence el {vencimiento} - {institucion}' WHERE clave = 'plantilla_recordatorio_asunto' AND valor = 'Recordatorio de pago - {institucion}'",
+            "UPDATE configuracion SET valor = 'Estimado(a) {nombre}:\\n\\nEl Instituto {institucion} le recuerda que su {concepto} del {curso}, en modalidad {modalidad}, está pronto a vencer el {vencimiento}.\\n\\nMonto: {monto}\\n\\nSi ya realizó el pago, por favor envíenos el comprobante.\\n\\nSaludos,\\nInstituto {institucion}'
+                WHERE clave = 'plantilla_recordatorio_cuerpo' AND valor = 'Hola {nombre},\\n\\nLe recordamos que su {concepto} del curso {curso} por {monto} vence el {vencimiento}.\\n\\nSi ya realizó el pago, por favor envíenos el comprobante.\\n\\nSaludos,\\n{institucion}'",
         ],
     ];
 }
