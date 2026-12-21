@@ -1,23 +1,39 @@
-// Asistente (wizard) de matrícula por pasos.
+// Asistente (wizard) de matrícula o prospecto por pasos.
 const num = v => { const n = parseFloat(String(v ?? '').replace(/[^\d.\-]/g, '')); return isNaN(n) ? 0 : n; };
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtDate = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+/** Primera fecha con el día `dia` (1-28) en o después de `desde` (YYYY-MM-DD). */
+export function primerDiaCobro(desde, dia) {
+  if (!desde || !dia) return '';
+  const b = parse(desde);
+  let d = new Date(b.getFullYear(), b.getMonth(), Math.min(dia, 28));
+  if (d < b) d = new Date(b.getFullYear(), b.getMonth() + 1, Math.min(dia, 28));
+  return iso(d);
+}
+
+const LABELS = { est: 'Persona', contacto: 'Contacto', curso: 'Curso', pagos: 'Pagos', interes: 'Interés', confirmar: 'Confirmar' };
 
 export function matriculaWizard(cfg = {}) {
   return {
-    step: cfg.startStep || 1,
-    steps: cfg.steps || ['Estudiante', 'Contacto', 'Curso', 'Pagos', 'Confirmar'],
+    tipo: cfg.tipo || 'matricula',
+    step: 1,
     cursos: cfg.cursos || [],
+    sedes: cfg.sedes || [],
+    admisiones: cfg.admisiones || [],
+    diaGeneral: Number(cfg.diaCobroGeneral) || 0,
     cantones: cfg.cantones || {},
     existente: cfg.existente || null,
     f: Object.assign({
-      estudiante_id: '', nombre: '', cedula: '', fecha_nacimiento: '', telefono1: '', telefono2: '', email: '',
+      estudiante_id: '', nombre: '', cedula: '', cedula_existente: '', fecha_nacimiento: '', telefono1: '', telefono2: '', email: '',
       provincia: '', canton: '', distrito: '', direccion: '',
-      curso_id: '', modalidad: 'presencial', sede_id: '', monto_matricula: '', descuento_matricula: '0', mensualidad: '', descuento_mensualidad: '0',
+      curso_id: '', modalidad: 'presencial', sede_id: '', admision_id: '', monto_matricula: '', descuento_matricula: '0', mensualidad: '', descuento_mensualidad: '0',
       fecha_matricula: iso(new Date()), primer_vencimiento: '', cantidad_cuotas: '12', observaciones: '', gestion_canal: 'Presencial', gestion_nota: '',
+      curso_interes_id: '', curso_interes_texto: '', sede_interes_id: '', modalidad_interes: '', origen: '', proximo_contacto: '', prospecto_estado: 'nuevo',
     }, cfg.values || {}),
+    pvManual: !!(cfg.values && cfg.values.primer_vencimiento),
     errors: {},
     dup: null,
     checking: false,
@@ -26,19 +42,41 @@ export function matriculaWizard(cfg = {}) {
     descMesPct: false,
 
     init() {
-      if (!this.f.primer_vencimiento) { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); this.f.primer_vencimiento = iso(d); }
-      if (!this.f.sede_id && cfg.sedes?.length === 1) this.f.sede_id = String(cfg.sedes[0].id);
-      if (this.existente) { this.f.estudiante_id = String(this.existente.id); }
+      if (!this.f.sede_id && this.sedes.length === 1) this.f.sede_id = String(this.sedes[0].id);
+      if (this.existente) {
+        this.f.estudiante_id = String(this.existente.id);
+        // Prospecto que se matricula: usar su interés como punto de partida
+        if (this.existente.curso_interes_id && !this.f.curso_id) { this.f.curso_id = String(this.existente.curso_interes_id); this.pickCurso(); }
+        if (this.existente.sede_interes_id && !cfg.values?.sede_id) this.f.sede_id = String(this.existente.sede_interes_id);
+        if (this.existente.modalidad_interes) this.f.modalidad = this.existente.modalidad_interes;
+        this.step = this.keys.indexOf('curso') + 1;
+      }
+      if (!this.pvManual) this.recalcVencimiento();
+      this.$watch('f.admision_id', () => { this.pvManual = false; this.recalcVencimiento(); });
+      this.$watch('f.fecha_matricula', () => { if (!this.pvManual) this.recalcVencimiento(); });
       this.$watch('step', () => this.$nextTick(() => {
-        this.$root.querySelector(`[data-step="${this.step}"] input:not([type=hidden]), [data-step="${this.step}"] select`)?.focus({ preventScroll: true });
-        this.$root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        this.$root.querySelector(`[data-step="${this.key}"] input:not([type=hidden]), [data-step="${this.key}"] select`)?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }));
     },
 
+    // --- Pasos ---
+    get keys() { return this.tipo === 'prospecto' ? ['est', 'contacto', 'interes', 'confirmar'] : ['est', 'contacto', 'curso', 'pagos', 'confirmar']; },
+    get steps() { return this.keys.map(k => LABELS[k]); },
+    get key() { return this.keys[this.step - 1]; },
+    get primerPaso() { return this.existente ? this.keys.indexOf('curso') + 1 : 1; },
+    setTipo(t) { if (this.existente) return; this.tipo = t; this.errors = {}; if (this.step > 2) this.step = 2; },
+
+    // --- Datos derivados ---
     get curso() { return this.cursos.find(c => String(c.id) === String(this.f.curso_id)) || null; },
+    get admision() { return this.admisiones.find(a => String(a.id) === String(this.f.admision_id)) || null; },
+    get admisionesCurso() {
+      return this.admisiones.filter(a => (!a.curso_id || String(a.curso_id) === String(this.f.curso_id)) && (!a.sede_id || String(a.sede_id) === String(this.f.sede_id)));
+    },
+    get sedeNombre() { return this.sedes.find(s => String(s.id) === String(this.f.sede_id))?.nombre || ''; },
     get edad() {
       if (!this.f.fecha_nacimiento) return null;
-      const b = new Date(this.f.fecha_nacimiento + 'T00:00'), t = new Date();
+      const b = parse(this.f.fecha_nacimiento), t = new Date();
       let a = t.getFullYear() - b.getFullYear(); if (t < new Date(t.getFullYear(), b.getMonth(), b.getDate())) a--;
       return a >= 0 && a < 120 ? a : null;
     },
@@ -48,6 +86,7 @@ export function matriculaWizard(cfg = {}) {
     get netoMes() { return Math.max(0, num(this.f.mensualidad) - this.descuento(this.f.mensualidad, this.f.descuento_mensualidad, this.descMesPct)); },
     get nCuotas() { return Math.max(0, Math.min(120, parseInt(this.f.cantidad_cuotas || '0', 10) || 0)); },
     get totalCurso() { return this.netoMat + this.netoMes * this.nCuotas; },
+    get diaCobro() { return this.admision ? Number(this.admision.dia_cobro) : this.diaGeneral; },
     get plan() {
       const out = [];
       if (this.netoMat > 0) out.push({ n: 0, concepto: 'Matrícula', fecha: this.f.fecha_matricula, monto: this.netoMat });
@@ -64,13 +103,21 @@ export function matriculaWizard(cfg = {}) {
     get diaPago() { return this.f.primer_vencimiento ? Number(this.f.primer_vencimiento.split('-')[2]) : null; },
     get ultimaCuota() { const p = this.plan; return p.length ? p[p.length - 1].fecha : ''; },
     fmtDate, money: n => window.money(n),
-    mesCorto(s) { const [y, m] = s.split('-'); return MESES[Number(m) - 1] + ' ' + y; },
 
+    recalcVencimiento() {
+      const desde = this.admision ? (this.admision.fecha_inicio > this.f.fecha_matricula ? this.admision.fecha_inicio : this.f.fecha_matricula) : this.f.fecha_matricula;
+      if (this.diaCobro) this.f.primer_vencimiento = primerDiaCobro(desde, this.diaCobro);
+      else if (!this.f.primer_vencimiento) { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); this.f.primer_vencimiento = iso(d); }
+    },
     pickCurso() {
       const c = this.curso; if (!c) return;
       if (!num(this.f.monto_matricula) && num(c.matricula_base)) this.f.monto_matricula = String(c.matricula_base);
       if (!num(this.f.mensualidad) && num(c.mensualidad_base)) this.f.mensualidad = String(c.mensualidad_base);
       if (num(c.duracion_meses)) this.f.cantidad_cuotas = String(c.duracion_meses);
+      // Si la admisión elegida no aplica a este curso, quitarla; si hay una sola que aplica, sugerirla
+      if (this.f.admision_id && !this.admisionesCurso.some(a => String(a.id) === String(this.f.admision_id))) this.f.admision_id = '';
+      const proximas = this.admisionesCurso.filter(a => a.fecha_inicio >= this.f.fecha_matricula);
+      if (!this.f.admision_id && proximas.length === 1) this.f.admision_id = String(proximas[0].id);
     },
     async checkCedula() {
       const v = (this.f.cedula || '').replace(/\s+/g, '');
@@ -85,52 +132,52 @@ export function matriculaWizard(cfg = {}) {
       this.checking = false;
     },
     usarExistente() {
+      this.tipo = 'matricula';
       this.existente = { id: this.dup.id, nombre: this.dup.nombre, cedula: this.f.cedula };
       this.f.estudiante_id = String(this.dup.id);
       this.dup = null; this.errors = {};
-      this.step = 3;
+      this.step = this.keys.indexOf('curso') + 1;
     },
     quitarExistente() { this.existente = null; this.f.estudiante_id = ''; this.step = 1; },
 
-    validate(s) {
-      const e = {}, f = this.f;
-      if (s === 1 && !this.existente) {
+    validate(k) {
+      const e = {}, f = this.f, pro = this.tipo === 'prospecto';
+      if (k === 'est' && !this.existente) {
         if (!f.nombre.trim() || f.nombre.trim().split(/\s+/).length < 2) e.nombre = 'Escriba el nombre completo (nombre y apellidos).';
-        if (!f.cedula.trim()) e.cedula = 'La cédula es obligatoria.';
-        else if (this.dup) e.cedula = 'Ya existe un estudiante con esta cédula.';
+        if (!pro && !f.cedula.trim()) e.cedula = 'La cédula es obligatoria para matricular.';
+        else if (this.dup) e.cedula = 'Ya existe una persona con esta cédula.';
         if (f.fecha_nacimiento && this.edad === null) e.fecha_nacimiento = 'Fecha inválida.';
       }
-      if (s === 2 && !this.existente) {
-        if (!f.telefono1.trim()) e.telefono1 = 'Indique al menos un teléfono.';
+      if (k === 'contacto' && !this.existente) {
+        if (!pro && !f.telefono1.trim()) e.telefono1 = 'Indique al menos un teléfono.';
+        if (pro && !f.telefono1.trim() && !f.email.trim()) e.telefono1 = 'Indique un teléfono o un correo para darle seguimiento.';
         if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) e.email = 'Correo inválido.';
       }
-      if (s === 3) {
+      if (k === 'interes' && f.curso_interes_id === 'otro' && !f.curso_interes_texto.trim()) e.curso_interes_texto = 'Escriba el curso que le interesa.';
+      if (k === 'curso') {
+        if (this.existente && !this.existente.cedula && !f.cedula_existente.trim()) e.cedula_existente = 'Indique la cédula para poder matricularlo.';
         if (!f.curso_id) e.curso_id = 'Seleccione el curso.';
         if (!f.sede_id) e.sede_id = 'Seleccione la sede.';
         if (this.descuento(f.monto_matricula, f.descuento_matricula, this.descMatPct) > num(f.monto_matricula)) e.descuento_matricula = 'El descuento supera el monto.';
         if (this.descuento(f.mensualidad, f.descuento_mensualidad, this.descMesPct) > num(f.mensualidad)) e.descuento_mensualidad = 'El descuento supera la mensualidad.';
       }
-      if (s === 4) {
+      if (k === 'pagos') {
         if (!f.fecha_matricula) e.fecha_matricula = 'Indique la fecha.';
         if (this.nCuotas > 0 && !f.primer_vencimiento) e.primer_vencimiento = 'Indique el primer vencimiento.';
       }
       this.errors = e;
       return Object.keys(e).length === 0;
     },
-    canGo(s) { return s < this.step || (this.existente && s >= 3 && s <= this.step); },
-    go(s) { if (s < this.step || this.canGo(s)) { this.errors = {}; this.step = s; } },
+    canGo(s) { return s < this.step && s >= this.primerPaso; },
+    go(s) { if (this.canGo(s)) { this.errors = {}; this.step = s; } },
+    goKey(k) { this.go(this.keys.indexOf(k) + 1); },
     next() {
-      if (!this.validate(this.step)) return;
-      this.step = Math.min(this.steps.length, this.step + 1);
+      if (!this.validate(this.key)) return;
+      this.step = Math.min(this.keys.length, this.step + 1);
     },
-    prev() {
-      this.errors = {};
-      if (this.existente && this.step === 3) return;
-      this.step = Math.max(1, this.step - 1);
-    },
+    prev() { this.errors = {}; if (this.step > this.primerPaso) this.step--; },
     submit(ev) {
-      for (const s of [1, 2, 3, 4]) if (!this.validate(s)) { this.step = s; ev.preventDefault(); return; }
-      // Convertir porcentajes a montos antes de enviar
+      for (let i = this.primerPaso; i < this.keys.length; i++) if (!this.validate(this.keys[i - 1])) { this.step = i; ev.preventDefault(); return; }
       this.$refs.descMat.value = this.descuento(this.f.monto_matricula, this.f.descuento_matricula, this.descMatPct).toFixed(2);
       this.$refs.descMes.value = this.descuento(this.f.mensualidad, this.f.descuento_mensualidad, this.descMesPct).toFixed(2);
       this.sending = true;

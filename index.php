@@ -2,6 +2,7 @@
 declare(strict_types=1);
 require __DIR__ . '/app/bootstrap.php';
 start_session();
+migrar();
 header('X-Frame-Options: SAMEORIGIN');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
@@ -30,6 +31,9 @@ $routes = [
     ['POST', '/estudiantes/(\d+)/correo-cobro', 'correo_cobro'],
     ['GET',  '/matriculas/(\d+)/editar', 'matricula_edit'],
     ['POST', '/matriculas/(\d+)/editar', 'matricula_update'],
+    ['GET',  '/prospectos', 'prospectos_index'],
+    ['POST', '/estudiantes/(\d+)/prospecto', 'prospecto_update'],
+    ['POST', '/catalogos/admision', 'admision_save'],
     ['GET',  '/cobros', 'cobros_index'],
     ['GET',  '/gestiones', 'gestiones_index'],
     ['GET',  '/pagos', 'pagos_index'],

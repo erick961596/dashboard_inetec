@@ -20,3 +20,4 @@ require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/finanzas.php';
 require __DIR__ . '/lib/mailer.php';
 require __DIR__ . '/lib/xlsx.php';
+require __DIR__ . '/lib/migraciones.php';

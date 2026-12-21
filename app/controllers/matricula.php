@@ -2,11 +2,11 @@
 declare(strict_types=1);
 
 const CAMPOS_ESTUDIANTE = ['nombre','cedula','fecha_nacimiento','email','telefono1','telefono2','provincia','canton','distrito','direccion'];
-const CAMPOS_MATRICULA = ['curso_id','sede_id','modalidad','fecha_matricula','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','cantidad_cuotas','primer_vencimiento','observaciones'];
+const CAMPOS_MATRICULA = ['curso_id','sede_id','admision_id','modalidad','fecha_matricula','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','cantidad_cuotas','primer_vencimiento','observaciones'];
 
 function estudiantes_index(): void {
     require_perm('estudiantes.ver');
-    $where = '1=1'; $p = [];
+    $where = 'EXISTS (SELECT 1 FROM matriculas mx WHERE mx.estudiante_id = e.id)'; $p = [];
     $u = current_user();
     if ($u['sede_id']) { $where .= ' AND (m.sede_id = ? OR m.id IS NULL)'; $p[] = (int)$u['sede_id']; }
     $b = (string)input('buscar');
@@ -31,6 +31,7 @@ function catalogos_activos(): array {
     return [
         'cursos' => rows('SELECT * FROM cursos WHERE activo = 1 ORDER BY nombre'),
         'sedes' => rows("SELECT * FROM sedes WHERE activo = 1 $sw ORDER BY nombre", $sp),
+        'admisiones' => rows("SELECT * FROM admisiones WHERE activo = 1 AND fecha_inicio >= (CURDATE() - INTERVAL 120 DAY) ORDER BY fecha_inicio"),
     ];
 }
 
@@ -38,7 +39,8 @@ function matricula_form(): void {
     require_perm('matricula.crear');
     $est = null;
     if ($id = (int)input('estudiante')) $est = row('SELECT * FROM estudiantes WHERE id = ?', [$id]) ?? abort(404);
-    view('matricula_form', ['title' => 'Nueva matrícula', 'est' => $est] + catalogos_activos());
+    $tipo = !$est && input('tipo') === 'prospecto' ? 'prospecto' : 'matricula';
+    view('matricula_form', ['title' => $tipo === 'prospecto' ? 'Nuevo prospecto' : 'Nueva matrícula', 'est' => $est, 'tipo' => $tipo] + catalogos_activos());
 }
 
 function leer_estudiante(): array {
@@ -47,10 +49,10 @@ function leer_estudiante(): array {
     $d['cedula'] = $d['cedula'] ? preg_replace('/\s+/', '', $d['cedula']) : null;
     return $d;
 }
-function validar_estudiante(array $d, int $ignorarId = 0): array {
+function validar_estudiante(array $d, int $ignorarId = 0, bool $requiereCedula = true): array {
     $err = [];
     if (!$d['nombre']) $err[] = 'El nombre completo es obligatorio.';
-    if (!$d['cedula']) $err[] = 'La cédula es obligatoria.';
+    if (!$d['cedula']) { if ($requiereCedula) $err[] = 'La cédula es obligatoria.'; }
     elseif (val('SELECT id FROM estudiantes WHERE cedula = ? AND id <> ?', [$d['cedula'], $ignorarId])) $err[] = 'Ya existe un estudiante con esa cédula. Búsquelo y agregue la matrícula desde su ficha.';
     if ($d['fecha_nacimiento'] && !valid_date($d['fecha_nacimiento'])) $err[] = 'Fecha de nacimiento inválida.';
     if ($d['email'] && !filter_var($d['email'], FILTER_VALIDATE_EMAIL)) $err[] = 'Correo electrónico inválido.';
@@ -61,7 +63,7 @@ function leer_matricula(): array {
     $m = [];
     foreach (CAMPOS_MATRICULA as $k) $m[$k] = trim((string)($_POST[$k] ?? ''));
     foreach (['monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad'] as $k) $m[$k] = money_in($m[$k]);
-    $m['curso_id'] = (int)$m['curso_id']; $m['sede_id'] = (int)$m['sede_id']; $m['cantidad_cuotas'] = (int)$m['cantidad_cuotas'];
+    $m['curso_id'] = (int)$m['curso_id']; $m['sede_id'] = (int)$m['sede_id']; $m['admision_id'] = (int)$m['admision_id'] ?: null; $m['cantidad_cuotas'] = (int)$m['cantidad_cuotas'];
     $m['observaciones'] = $m['observaciones'] === '' ? null : $m['observaciones'];
     return $m;
 }
@@ -71,6 +73,7 @@ function validar_matricula(array $m, bool $nueva = true): array {
     [$sw, $sp] = sede_scope('id');
     if (!val("SELECT id FROM sedes WHERE id = ? $sw", array_merge([$m['sede_id']], $sp))) $err[] = 'Seleccione una sede válida.';
     if (!in_array($m['modalidad'], ['presencial', 'virtual'], true)) $err[] = 'Seleccione la modalidad.';
+    if ($m['admision_id'] && !val('SELECT id FROM admisiones WHERE id = ?', [$m['admision_id']])) $err[] = 'La admisión seleccionada no existe.';
     if ($nueva) {
         if (!valid_date($m['fecha_matricula'])) $err[] = 'Fecha de matrícula inválida.';
         if (!valid_date($m['primer_vencimiento'])) $err[] = 'Indique la fecha de la primera mensualidad.';
@@ -84,11 +87,18 @@ function validar_matricula(array $m, bool $nueva = true): array {
 
 function matricula_store(): void {
     $u = require_perm('matricula.crear');
+    if (input('tipo') === 'prospecto') { prospecto_store($u); return; }
     $estId = (int)input('estudiante_id');
     $m = leer_matricula();
     $err = validar_matricula($m);
     if (!$estId) { $d = leer_estudiante(); $err = array_merge(validar_estudiante($d), $err); }
-    elseif (!row('SELECT id FROM estudiantes WHERE id = ?', [$estId])) $err[] = 'Estudiante no encontrado.';
+    elseif (!($existe = row('SELECT id, cedula FROM estudiantes WHERE id = ?', [$estId]))) $err[] = 'Estudiante no encontrado.';
+    elseif (!$existe['cedula']) {
+        // Prospecto sin cédula: se pide al matricularlo
+        $ced = preg_replace('/\s+/', '', (string)input('cedula_existente'));
+        if ($ced === '') $err[] = 'Indique la cédula del estudiante para matricularlo.';
+        elseif (val('SELECT id FROM estudiantes WHERE cedula = ? AND id <> ?', [$ced, $estId])) $err[] = 'Ya existe otro estudiante con esa cédula.';
+    }
     if ($err) { keep_old(); foreach ($err as $x) flash('error', $x); redirect('matricula/nueva', $estId ? ['estudiante' => $estId] : []); }
 
     db()->beginTransaction();
@@ -97,6 +107,15 @@ function matricula_store(): void {
           array_merge(array_values($d), [$u['id']]));
         $estId = (int)db()->lastInsertId();
         audit('crear', 'estudiante', $estId, 'Registró al estudiante ' . $d['nombre'] . ' (' . $d['cedula'] . ')', null, $d);
+    }
+    if (!empty($ced)) {
+        q('UPDATE estudiantes SET cedula = ?, updated_at = NOW() WHERE id = ?', [$ced, $estId]);
+        audit('editar', 'estudiante', $estId, 'Agregó la cédula al matricular', ['cedula' => null], ['cedula' => $ced]);
+    }
+    $prev = val('SELECT prospecto_estado FROM estudiantes WHERE id = ?', [$estId]);
+    if ($prev !== null && $prev !== 'matriculado') {
+        q("UPDATE estudiantes SET prospecto_estado = 'matriculado', proximo_contacto = NULL WHERE id = ?", [$estId]);
+        audit('convertir', 'estudiante', $estId, 'El prospecto pasó a estudiante matriculado', ['prospecto_estado' => $prev], ['prospecto_estado' => 'matriculado']);
     }
     q('INSERT INTO matriculas (estudiante_id, ' . implode(',', CAMPOS_MATRICULA) . ', created_by) VALUES (?,' . str_repeat('?,', count(CAMPOS_MATRICULA)) . '?)',
       array_merge([$estId], array_values($m), [$u['id']]));
@@ -127,7 +146,7 @@ function estudiante_visible(int $id): array {
 function estudiante_show(int $id): void {
     require_perm('estudiantes.ver', 'cobros.ver');
     $e = estudiante_visible($id);
-    $mats = rows('SELECT m.*, cu.nombre AS curso, s.nombre AS sede, u.nombre AS creado_por FROM matriculas m JOIN cursos cu ON cu.id = m.curso_id JOIN sedes s ON s.id = m.sede_id LEFT JOIN usuarios u ON u.id = m.created_by WHERE m.estudiante_id = ? ORDER BY m.id DESC', [$id]);
+    $mats = rows('SELECT m.*, cu.nombre AS curso, s.nombre AS sede, u.nombre AS creado_por, a.nombre AS admision, a.fecha_inicio AS admision_inicio FROM matriculas m JOIN cursos cu ON cu.id = m.curso_id JOIN sedes s ON s.id = m.sede_id LEFT JOIN admisiones a ON a.id = m.admision_id LEFT JOIN usuarios u ON u.id = m.created_by WHERE m.estudiante_id = ? ORDER BY m.id DESC', [$id]);
     $cuotas = [];
     foreach (rows('SELECT c.* FROM cuotas c JOIN matriculas m ON m.id = c.matricula_id WHERE m.estudiante_id = ? ORDER BY c.matricula_id DESC, c.numero', [$id]) as $c) $cuotas[$c['matricula_id']][] = enrich_cuota($c);
     $resumen = ['vencido' => 0, 'interes' => 0, 'cuotas_vencidas' => 0, 'dias' => 0];
@@ -135,7 +154,7 @@ function estudiante_show(int $id): void {
         $resumen['vencido'] += $c['saldo']; $resumen['interes'] += $c['interes']; $resumen['cuotas_vencidas']++; $resumen['dias'] = max($resumen['dias'], $c['dias']);
     }
     view('estudiante', [
-        'title' => $e['nombre'], 'e' => $e, 'mats' => $mats, 'cuotas' => $cuotas, 'resumen' => $resumen,
+        'title' => $mats ? $e['nombre'] : 'Prospecto', 'e' => $e, 'cursos' => rows('SELECT id, nombre FROM cursos WHERE activo = 1 ORDER BY nombre'), 'sedesAll' => rows('SELECT id, nombre FROM sedes WHERE activo = 1 ORDER BY nombre'), 'mats' => $mats, 'cuotas' => $cuotas, 'resumen' => $resumen,
         'pagos' => rows('SELECT p.*, c.concepto, c.matricula_id, u.nombre AS usuario, ua.nombre AS anulado_por_nombre FROM pagos p JOIN cuotas c ON c.id = p.cuota_id JOIN matriculas m ON m.id = c.matricula_id LEFT JOIN usuarios u ON u.id = p.registrado_por LEFT JOIN usuarios ua ON ua.id = p.anulado_por WHERE m.estudiante_id = ? ORDER BY p.id DESC', [$id]),
         'gestiones' => rows('SELECT g.*, u.nombre AS usuario FROM gestiones g LEFT JOIN usuarios u ON u.id = g.usuario_id WHERE g.estudiante_id = ? ORDER BY g.id DESC', [$id]),
         'correos' => rows('SELECT c.*, u.nombre AS usuario FROM correos c LEFT JOIN usuarios u ON u.id = c.usuario_id WHERE c.estudiante_id = ? ORDER BY c.id DESC LIMIT 20', [$id]),
@@ -166,7 +185,9 @@ function matricula_edit(int $id): void {
     require_perm('matricula.editar');
     $m = row('SELECT * FROM matriculas WHERE id = ?', [$id]) ?? abort(404);
     $e = estudiante_visible((int)$m['estudiante_id']);
-    view('matricula_edit', ['title' => 'Editar matrícula', 'm' => $m, 'e' => $e] + catalogos_activos());
+    $cat = catalogos_activos();
+    $cat['admisiones'] = rows('SELECT * FROM admisiones WHERE activo = 1 OR id = ? ORDER BY fecha_inicio DESC', [(int)$m['admision_id']]);
+    view('matricula_edit', ['title' => 'Editar matrícula', 'm' => $m, 'e' => $e] + $cat);
 }
 
 function matricula_update(int $id): void {
@@ -178,7 +199,7 @@ function matricula_update(int $id): void {
     $estado = (string)input('estado');
     if (!in_array($estado, ['activa', 'finalizada', 'retirada'], true)) $err[] = 'Estado inválido.';
     if ($err) { foreach ($err as $x) flash('error', $x); redirect("matriculas/$id/editar"); }
-    $nuevo = ['curso_id' => $m['curso_id'], 'sede_id' => $m['sede_id'], 'modalidad' => $m['modalidad'], 'estado' => $estado,
+    $nuevo = ['curso_id' => $m['curso_id'], 'sede_id' => $m['sede_id'], 'admision_id' => $m['admision_id'], 'modalidad' => $m['modalidad'], 'estado' => $estado,
         'monto_matricula' => $m['monto_matricula'], 'descuento_matricula' => $m['descuento_matricula'],
         'mensualidad' => $m['mensualidad'], 'descuento_mensualidad' => $m['descuento_mensualidad'], 'observaciones' => $m['observaciones']];
     db()->beginTransaction();

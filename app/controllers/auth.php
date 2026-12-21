@@ -44,6 +44,7 @@ function dashboard(): void {
     if (!can('dashboard.ver')) {
         if (can('cobros.ver')) redirect('cobros');
         if (can('estudiantes.ver')) redirect('estudiantes');
+        if (can('prospectos.ver')) redirect('prospectos');
         abort(403, 'Su usuario no tiene secciones asignadas.');
     }
     $sede = (int)input('sede');
@@ -80,6 +81,8 @@ function dashboard(): void {
               WHERE m.estado = 'activa' AND e.fecha_nacimiento IS NOT NULL $sw
               AND DATE_FORMAT(e.fecha_nacimiento, '%m%d') IN (" . implode(',', array_map(fn($i) => "'" . date('md', strtotime("+$i day")) . "'", range(0, 6))) . ")
               ORDER BY DATE_FORMAT(e.fecha_nacimiento, '%m%d')", $sp),
+        'prospectos' => row("SELECT COUNT(*) AS abiertos, SUM(e.proximo_contacto IS NOT NULL AND e.proximo_contacto <= CURDATE()) AS hoy, SUM(e.created_at >= ?) AS mes
+              FROM estudiantes e WHERE NOT EXISTS (SELECT 1 FROM matriculas m WHERE m.estudiante_id = e.id) AND COALESCE(e.prospecto_estado, 'nuevo') IN ('nuevo','contactado','interesado')", [$mesIni]),
         'ult_auditoria' => rows("SELECT * FROM auditoria WHERE accion <> 'login_fallido' ORDER BY id DESC LIMIT 12"),
     ];
     view('dashboard', $data);

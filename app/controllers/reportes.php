@@ -7,6 +7,7 @@ function reportes_disponibles(): array {
     if (can('reportes.exportar')) {
         $r['pagos'] = ['Pagos recibidos', 'Todos los pagos del periodo, con método, referencia y quién lo registró.'];
         $r['matriculas'] = ['Matrículas', 'Matrículas del periodo con montos, descuentos, curso, modalidad y sede.'];
+        $r['prospectos'] = ['Prospectos', 'Personas interesadas sin matrícula: contacto, curso de interés (incluye cursos que no ofrecemos), origen y estado.'];
         $r['estudiantes'] = ['Estudiantes (base completa)', 'Datos de contacto y dirección de todos los estudiantes. No usa fechas.'];
         $r['por_vencer'] = ['Cuotas por cobrar', 'Cuotas pendientes con vencimiento dentro del periodo.'];
         $r['gestiones'] = ['Gestiones', 'Bitácora de gestiones de matrícula y cobro por empleado.'];
@@ -53,9 +54,19 @@ function reportes_exportar(): void {
                     $p['metodo'], $p['referencia'], $p['comprobante_archivo'] ? 'Sí' : 'No', $p['usuario'], fdatetime($p['created_at']), $p['anulado'] ? 'ANULADO por ' . $p['anulado_por_nombre'] : 'Vigente', $p['motivo_anulacion']], $l)];
             break;
         case 'matriculas':
-            $l = rows("SELECT m.*, e.nombre, e.cedula, e.telefono1, e.email, cu.nombre AS curso, s.nombre AS sede, u.nombre AS usuario FROM matriculas m JOIN estudiantes e ON e.id = m.estudiante_id JOIN cursos cu ON cu.id = m.curso_id JOIN sedes s ON s.id = m.sede_id LEFT JOIN usuarios u ON u.id = m.created_by WHERE m.fecha_matricula BETWEEN ? AND ? $sw ORDER BY m.fecha_matricula", array_merge($rango, $sp));
-            $sheets['Matrículas'] = ['headers' => ['# Matrícula','Fecha','Estudiante','Cédula','Teléfono','Correo','Curso','Modalidad','Sede','Matrícula','Desc. matrícula','Mensualidad','Desc. mensualidad','Mensualidad neta','Cuotas','Estado','Matriculado por'], 'money' => [9, 10, 11, 12, 13],
-                'rows' => array_map(fn($m) => [(int)$m['id'], fdate($m['fecha_matricula']), $m['nombre'], $m['cedula'], $m['telefono1'], $m['email'], $m['curso'], ucfirst($m['modalidad']), $m['sede'], (float)$m['monto_matricula'], (float)$m['descuento_matricula'], (float)$m['mensualidad'], (float)$m['descuento_mensualidad'], (float)$m['mensualidad'] - (float)$m['descuento_mensualidad'], (int)$m['cantidad_cuotas'], ucfirst($m['estado']), $m['usuario']], $l)];
+            $l = rows("SELECT m.*, e.nombre, e.cedula, e.telefono1, e.email, cu.nombre AS curso, s.nombre AS sede, u.nombre AS usuario, a.nombre AS admision FROM matriculas m JOIN estudiantes e ON e.id = m.estudiante_id JOIN cursos cu ON cu.id = m.curso_id JOIN sedes s ON s.id = m.sede_id LEFT JOIN admisiones a ON a.id = m.admision_id LEFT JOIN usuarios u ON u.id = m.created_by WHERE m.fecha_matricula BETWEEN ? AND ? $sw ORDER BY m.fecha_matricula", array_merge($rango, $sp));
+            $sheets['Matrículas'] = ['headers' => ['# Matrícula','Fecha','Estudiante','Cédula','Teléfono','Correo','Curso','Modalidad','Sede','Matrícula','Desc. matrícula','Mensualidad','Desc. mensualidad','Mensualidad neta','Cuotas','Primer vencimiento','Admisión','Estado','Matriculado por'], 'money' => [9, 10, 11, 12, 13],
+                'rows' => array_map(fn($m) => [(int)$m['id'], fdate($m['fecha_matricula']), $m['nombre'], $m['cedula'], $m['telefono1'], $m['email'], $m['curso'], ucfirst($m['modalidad']), $m['sede'], (float)$m['monto_matricula'], (float)$m['descuento_matricula'], (float)$m['mensualidad'], (float)$m['descuento_mensualidad'], (float)$m['mensualidad'] - (float)$m['descuento_mensualidad'], (int)$m['cantidad_cuotas'], fdate($m['primer_vencimiento']), $m['admision'], ucfirst($m['estado']), $m['usuario']], $l)];
+            break;
+        case 'prospectos':
+            $l = rows("SELECT e.*, cu.nombre AS curso, s.nombre AS sede, u.nombre AS usuario,
+                (SELECT MAX(g.created_at) FROM gestiones g WHERE g.estudiante_id = e.id) AS ultima
+                FROM estudiantes e LEFT JOIN cursos cu ON cu.id = e.curso_interes_id LEFT JOIN sedes s ON s.id = e.sede_interes_id LEFT JOIN usuarios u ON u.id = e.created_by
+                WHERE NOT EXISTS (SELECT 1 FROM matriculas m WHERE m.estudiante_id = e.id) ORDER BY e.created_at DESC");
+            $est = prospecto_estados();
+            $sheets['Prospectos'] = ['headers' => ['Nombre','Cédula','Teléfono 1','Teléfono 2','Correo','Curso de interés','Curso no disponible','Modalidad','Sede','Origen','Estado','Próximo contacto','Última gestión','Provincia','Cantón','Registrado','Registrado por'],
+                'rows' => array_map(fn($e) => [$e['nombre'], $e['cedula'], $e['telefono1'], $e['telefono2'], $e['email'], $e['curso'], $e['curso_interes_texto'], ucfirst((string)$e['modalidad_interes']), $e['sede'], $e['origen'],
+                    $est[$e['prospecto_estado'] ?? 'nuevo'][0] ?? '', fdate($e['proximo_contacto']), fdatetime($e['ultima']), $e['provincia'], $e['canton'], fdatetime($e['created_at']), $e['usuario']], $l)];
             break;
         case 'estudiantes':
             $l = rows("SELECT e.*, GROUP_CONCAT(DISTINCT cu.nombre SEPARATOR ', ') AS cursos, GROUP_CONCAT(DISTINCT s.nombre SEPARATOR ', ') AS sedes FROM estudiantes e LEFT JOIN matriculas m ON m.estudiante_id = e.id LEFT JOIN cursos cu ON cu.id = m.curso_id LEFT JOIN sedes s ON s.id = m.sede_id WHERE 1=1 $sw GROUP BY e.id ORDER BY e.nombre", $sp);
@@ -83,6 +94,6 @@ function reportes_exportar(): void {
                 'rows' => array_map(fn($a) => [fdatetime($a['created_at']), $a['usuario_nombre'], $a['accion'], $a['entidad'], $a['entidad_id'], $a['descripcion'], $a['cambios'], $a['ip']], $l)];
             break;
     }
-    audit('exportar', 'reporte', null, "Exportó el reporte \"{$disp[$tipo][0]}\"" . (in_array($tipo, ['morosidad', 'estudiantes'], true) ? '' : " del " . fdate($desde) . " al " . fdate($hasta)));
+    audit('exportar', 'reporte', null, "Exportó el reporte \"{$disp[$tipo][0]}\"" . (in_array($tipo, ['morosidad', 'estudiantes', 'prospectos'], true) ? '' : " del " . fdate($desde) . " al " . fdate($hasta)));
     xlsx_download('INETEC_' . $tipo . '_' . date('Ymd_His') . '.xlsx', $sheets);
 }

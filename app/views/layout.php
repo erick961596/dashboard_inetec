@@ -3,6 +3,7 @@ $nav = [
   ['', 'Panel general', 'dashboard.ver', 'home'],
   ['matricula/nueva', 'Nueva matrícula', 'matricula.crear', 'user-plus'],
   ['estudiantes', 'Estudiantes', 'estudiantes.ver', 'users'],
+  ['prospectos', 'Prospectos', 'prospectos.ver', 'sparkles'],
   ['cobros', 'Gestiones de cobro', 'cobros.ver', 'wallet'],
   ['pagos', 'Pagos', 'cobros.ver', 'receipt'],
   ['gestiones', 'Bitácora de gestiones', 'cobros.ver|dashboard.ver', 'notes'],

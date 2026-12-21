@@ -27,10 +27,11 @@
     </div>
     <span class="absolute right-6 top-6 inline-flex items-center gap-1 rounded-full bg-white/10 px-3 py-1 text-xs font-medium transition group-hover:bg-gold-500 group-hover:text-slate-900">Ir a cobros <?= icon('chevron-right', 'size-3.5') ?></span>
   </a>
-  <div class="grid grid-cols-2 gap-4 lg:grid-cols-1">
+  <div class="grid grid-cols-2 gap-4 lg:grid-cols-2">
     <a class="kpi ok" href="<?= url('pagos') ?>"><span>Cobrado este mes</span><strong><?= money($cobrado_mes) ?></strong><small>Hoy: <?= money($cobrado_hoy) ?></small></a>
     <div class="kpi gold"><span>Vence en los próximos 7 días</span><strong><?= money($por_vencer) ?></strong><small>Cuotas todavía al día</small></div>
-    <a class="kpi col-span-2 lg:col-span-1" href="<?= url('estudiantes', ['estado' => 'activa']) ?>"><span>Estudiantes activos</span><strong><?= $activos ?></strong><small><?= $mat_mes ?> matrícula(s) este mes</small></a>
+    <a class="kpi" href="<?= url('estudiantes', ['estado' => 'activa']) ?>"><span>Estudiantes activos</span><strong><?= $activos ?></strong><small><?= $mat_mes ?> matrícula(s) este mes</small></a>
+    <a class="kpi gold" href="<?= url('prospectos', (int)$prospectos['hoy'] ? ['hoy' => 1] : []) ?>"><span>Prospectos abiertos</span><strong><?= (int)$prospectos['abiertos'] ?></strong><small><?= (int)$prospectos['mes'] ?> nuevos este mes<?= (int)$prospectos['hoy'] ? ' · <b class="text-rose-600">' . (int)$prospectos['hoy'] . ' por contactar</b>' : '' ?></small></a>
   </div>
 </div>
 

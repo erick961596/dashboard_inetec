@@ -105,3 +105,10 @@ cron/                Tarea diaria de recordatorios
 install/schema.sql   Tablas, roles y permisos iniciales
 storage/comprobantes Comprobantes subidos (privado)
 ```
+
+## Prospectos, admisiones y día de cobro
+
+- **Prospectos**: en *Nueva matrícula* se elige "Prospecto" para guardar a un interesado sin matricularlo (la cédula es opcional). Se registra el curso o técnico de interés; si no se ofrece todavía, se elige "Otro curso" y se escribe. Se gestionan en *Prospectos* (estado, origen, próximo contacto) y con "Matricular" se convierten en estudiantes.
+- **Admisiones** (*Catálogos*): cada admisión tiene fecha de inicio y día de cobro (1–28). Las mensualidades de las matrículas de esa admisión vencen ese día de cada mes.
+- **Día de cobro general** (*Configuración*): se usa cuando la matrícula no tiene admisión. Vacío = se cobra según la fecha de matrícula.
+- **Actualización de base de datos**: al subir una versión nueva, las tablas se actualizan solas en la primera visita (`app/lib/migraciones.php`); no hay que reinstalar.

@@ -5,6 +5,7 @@
     <?php foreach ($cursos as $c): ?><option value="<?= $c['id'] ?>" data-duracion="<?= (int)$c['duracion_meses'] ?>" data-matricula="<?= e($c['matricula_base']) ?>" data-mensualidad="<?= e($c['mensualidad_base']) ?>" <?= $mv('curso_id') == $c['id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option><?php endforeach; ?>
   </select></label>
   <label>Modalidad *<select name="modalidad" required><option value="presencial" <?= $mv('modalidad') === 'presencial' ? 'selected' : '' ?>>Presencial</option><option value="virtual" <?= $mv('modalidad') === 'virtual' ? 'selected' : '' ?>>Virtual</option></select></label>
+  <?php if (!empty($admisiones) || !empty($m['admision_id'])): ?><label>Admisión<select name="admision_id"><option value="">Sin admisión</option><?php foreach ($admisiones as $a): ?><option value="<?= $a['id'] ?>" <?= $mv('admision_id') == $a['id'] ? 'selected' : '' ?>><?= e($a['nombre']) ?> (cobro día <?= (int)$a['dia_cobro'] ?>)</option><?php endforeach; ?></select></label><?php endif; ?>
   <label>Sede *<select name="sede_id" required><?php foreach ($sedes as $s): ?><option value="<?= $s['id'] ?>" <?= $mv('sede_id') == $s['id'] ? 'selected' : '' ?>><?= e($s['nombre']) ?></option><?php endforeach; ?></select></label>
 </div>
 </fieldset>

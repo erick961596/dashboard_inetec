@@ -1,7 +1,8 @@
 import * as Turbo from '@hotwired/turbo';
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
-import { matriculaWizard } from './wizard.js';
+import { matriculaWizard, primerDiaCobro } from './wizard.js';
+window.primerDiaCobro = primerDiaCobro;
 
 const meta = n => document.querySelector(`meta[name="${n}"]`)?.content || '';
 const num = v => { const n = parseFloat(String(v ?? '').replace(/[^\d.\-]/g, '')); return isNaN(n) ? 0 : n; };

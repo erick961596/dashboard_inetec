@@ -5,6 +5,9 @@
     <label>Símbolo de moneda<input name="moneda" value="<?= e($c['moneda']) ?>" maxlength="4"></label>
     <label>Comprobante obligatorio<select name="comprobante_obligatorio"><option value="1">Sí (excepto efectivo)</option><option value="0" <?= $c['comprobante_obligatorio'] === '0' ? 'selected' : '' ?>>No</option></select></label>
   </div></fieldset>
+  <fieldset><legend>Día de cobro</legend><div class="row">
+    <label class="max-w-xs">Día de cobro general (1 a 28)<input type="number" min="1" max="28" name="dia_cobro_general" value="<?= e($c['dia_cobro_general']) ?>" placeholder="Vacío = fecha manual"></label>
+  </div><p class="hint">Día del mes en que vencen las mensualidades de todos los estudiantes. Al matricular, la primera mensualidad se calcula sola con este día (o con el de la admisión, si se elige una). Siempre se puede cambiar en una matrícula específica.</p></fieldset>
   <fieldset><legend>Interés moratorio</legend><div class="row">
     <label>Tasa mensual (%)<input name="mora_tasa_mensual" value="<?= e($c['mora_tasa_mensual']) ?>" inputmode="decimal"></label>
     <label>Días de gracia<input type="number" min="0" name="mora_dias_gracia" value="<?= e($c['mora_dias_gracia']) ?>"></label>

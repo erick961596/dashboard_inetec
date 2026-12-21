@@ -1,14 +1,16 @@
 <?php
-$campos = ['nombre','cedula','fecha_nacimiento','telefono1','telefono2','email','provincia','canton','distrito','direccion','curso_id','modalidad','sede_id','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','fecha_matricula','primer_vencimiento','cantidad_cuotas','observaciones','gestion_canal','gestion_nota'];
+$campos = ['curso_interes_texto','curso_interes_id','sede_interes_id','modalidad_interes','origen','proximo_contacto','prospecto_estado','cedula_existente','admision_id','nombre','cedula','fecha_nacimiento','telefono1','telefono2','email','provincia','canton','distrito','direccion','curso_id','modalidad','sede_id','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','fecha_matricula','primer_vencimiento','cantidad_cuotas','observaciones','gestion_canal','gestion_nota'];
 $vals = [];
 foreach ($campos as $k) if (($v = old($k, null)) !== null && $v !== '') $vals[$k] = (string)$v;
 $cfg = [
   'cursos' => array_map(fn($c) => ['id' => (int)$c['id'], 'nombre' => $c['nombre'], 'duracion_meses' => (int)$c['duracion_meses'], 'matricula_base' => (float)$c['matricula_base'], 'mensualidad_base' => (float)$c['mensualidad_base']], $cursos),
-  'sedes' => array_map(fn($s) => ['id' => (int)$s['id']], $sedes),
+  'sedes' => array_map(fn($s) => ['id' => (int)$s['id'], 'nombre' => $s['nombre']], $sedes),
+  'admisiones' => array_map(fn($a) => ['id' => (int)$a['id'], 'nombre' => $a['nombre'], 'fecha_inicio' => $a['fecha_inicio'], 'dia_cobro' => (int)$a['dia_cobro'], 'curso_id' => $a['curso_id'] ? (int)$a['curso_id'] : null, 'sede_id' => $a['sede_id'] ? (int)$a['sede_id'] : null], $admisiones),
+  'diaCobroGeneral' => (int)setting('dia_cobro_general', '0'),
+  'tipo' => $tipo,
   'cantones' => cantones_cr(),
   'values' => $vals,
-  'existente' => $est ? ['id' => (int)$est['id'], 'nombre' => $est['nombre'], 'cedula' => $est['cedula']] : null,
-  'startStep' => $est ? 3 : 1,
+  'existente' => $est ? ['id' => (int)$est['id'], 'nombre' => $est['nombre'], 'cedula' => $est['cedula'], 'curso_interes_id' => $est['curso_interes_id'], 'sede_interes_id' => $est['sede_interes_id'], 'modalidad_interes' => $est['modalidad_interes']] : null,
 ];
 clear_old();
 $err = fn($k) => '<p class="text-xs font-normal text-rose-600" x-show="errors.' . $k . '" x-text="errors.' . $k . '" x-cloak></p>';
@@ -18,15 +20,26 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
       @keydown.enter="if ($event.target.tagName !== 'TEXTAREA' && step < steps.length) { $event.preventDefault(); next(); }" class="grid gap-5 xl:grid-cols-[1fr_340px]">
   <?= csrf_field() ?>
   <input type="hidden" name="estudiante_id" :value="f.estudiante_id">
+  <input type="hidden" name="tipo" :value="tipo">
   <input type="hidden" name="descuento_matricula" x-ref="descMat" :value="f.descuento_matricula">
   <input type="hidden" name="descuento_mensualidad" x-ref="descMes" :value="f.descuento_mensualidad">
 
   <div class="min-w-0">
+    <!-- Tipo de registro -->
+    <div class="mb-4 grid gap-2 sm:grid-cols-2" x-show="!existente">
+      <?php foreach (['matricula' => ['Matrícula', 'Se matricula y se generan sus cuotas', 'user-plus'], 'prospecto' => ['Prospecto', 'Solo interesado: guardar para darle seguimiento', 'sparkles']] as $k => [$l, $d, $ic]): ?>
+      <button type="button" @click="setTipo('<?= $k ?>')" class="flex items-center gap-3 rounded-2xl border-2 bg-white p-3.5 text-left transition" :class="tipo === '<?= $k ?>' ? 'border-brand-600 shadow-soft' : 'border-slate-200 hover:border-brand-200'">
+        <span class="flex size-10 shrink-0 items-center justify-center rounded-xl transition" :class="tipo === '<?= $k ?>' ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-500'"><?= icon($ic, 'size-5') ?></span>
+        <span><span class="block font-semibold text-slate-900"><?= $l ?></span><span class="block text-xs text-slate-500"><?= $d ?></span></span>
+      </button>
+      <?php endforeach; ?>
+    </div>
+
     <!-- Pasos -->
     <ol class="card mb-5 flex items-center gap-2 overflow-x-auto px-4 py-3 sm:px-5">
       <template x-for="(s, i) in steps" :key="i">
         <li class="flex shrink-0 items-center gap-2" :class="i < steps.length - 1 && 'flex-1'">
-          <button type="button" class="flex items-center gap-2 disabled:cursor-default" @click="go(i + 1)" :disabled="!(i + 1 < step || canGo(i + 1))">
+          <button type="button" class="flex items-center gap-2 disabled:cursor-default" @click="go(i + 1)" :disabled="!canGo(i + 1)">
             <span class="step-dot" :class="i + 1 < step ? 'border-brand-600 bg-brand-600 text-white' : (i + 1 === step ? 'border-gold-500 bg-gold-500 text-slate-900 shadow-[0_0_0_4px] shadow-gold-500/20' : 'border-slate-200 bg-white text-slate-400')">
               <template x-if="i + 1 < step"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></template>
               <span x-show="i + 1 >= step" x-text="i + 1"></span>
@@ -46,14 +59,18 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
         <?php if (!$est): ?><button type="button" class="btn sm" @click="quitarExistente()">Cambiar</button><?php endif; ?>
       </div>
     </template>
+    <div x-show="existente && !existente.cedula" x-cloak class="card mb-5 border-gold-300 bg-gold-50/60">
+      <label class="field mb-0 max-w-sm">Este prospecto no tiene cédula. Para matricularlo indíquela: *
+        <input name="cedula_existente" x-model="f.cedula_existente" placeholder="1-1234-5678" <?= $cls('cedula_existente') ?>><?= $err('cedula_existente') ?></label>
+    </div>
 
     <!-- Paso 1 -->
-    <section class="card" data-step="1" x-show="step === 1" x-transition.opacity.duration.200ms>
-      <h2 class="text-base"><?= icon('id', 'size-5 text-brand-600') ?>¿Quién se matricula?</h2>
-      <p class="hint -mt-1">Empiece por la cédula: si el estudiante ya existe, el sistema lo encuentra.</p>
+    <section class="card" data-step="est" x-show="key === 'est'" x-transition.opacity.duration.200ms>
+      <h2 class="text-base"><?= icon('id', 'size-5 text-brand-600') ?><span x-text="tipo === 'prospecto' ? '¿Quién está interesado?' : '¿Quién se matricula?'"></span></h2>
+      <p class="hint -mt-1" x-text="tipo === 'prospecto' ? 'La cédula es opcional para prospectos; si la tiene, el sistema revisa que no esté registrada.' : 'Empiece por la cédula: si la persona ya existe, el sistema la encuentra.'"></p>
       <div class="form">
         <div class="row">
-          <label>Cédula *<div class="relative"><input name="cedula" x-model="f.cedula" @blur="checkCedula()" @input.debounce.500ms="checkCedula()" inputmode="numeric" autocomplete="off" placeholder="1-1234-5678" <?= $cls('cedula') ?>>
+          <label><span>Cédula <span x-text="tipo === 'prospecto' ? '(opcional)' : '*'"></span></span><div class="relative"><input name="cedula" x-model="f.cedula" @blur="checkCedula()" @input.debounce.500ms="checkCedula()" inputmode="numeric" autocomplete="off" placeholder="1-1234-5678" <?= $cls('cedula') ?>>
             <span x-show="checking" class="absolute inset-y-0 right-3 flex items-center"><span class="size-4 animate-spin rounded-full border-2 border-slate-200 border-t-brand-500"></span></span></div><?= $err('cedula') ?></label>
           <label class="w2">Nombre completo *<input name="nombre" x-model="f.nombre" autocomplete="off" placeholder="Nombre y apellidos" <?= $cls('nombre') ?>><?= $err('nombre') ?></label>
         </div>
@@ -70,11 +87,11 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
     </section>
 
     <!-- Paso 2 -->
-    <section class="card" data-step="2" x-show="step === 2" x-cloak x-transition.opacity.duration.200ms>
+    <section class="card" data-step="contacto" x-show="key === 'contacto'" x-cloak x-transition.opacity.duration.200ms>
       <h2 class="text-base"><?= icon('phone', 'size-5 text-brand-600') ?>Contacto y dirección</h2>
       <div class="form">
         <div class="row">
-          <label>Teléfono 1 *<input name="telefono1" x-model="f.telefono1" inputmode="tel" placeholder="8888-8888" <?= $cls('telefono1') ?>><?= $err('telefono1') ?></label>
+          <label><span>Teléfono 1 <span x-text="tipo === 'prospecto' ? '' : '*'"></span></span><input name="telefono1" x-model="f.telefono1" inputmode="tel" placeholder="8888-8888" <?= $cls('telefono1') ?>><?= $err('telefono1') ?></label>
           <label>Teléfono 2<input name="telefono2" x-model="f.telefono2" inputmode="tel"></label>
           <label class="w2">Correo electrónico<input type="email" name="email" x-model="f.email" placeholder="para recordatorios de pago" <?= $cls('email') ?>><?= $err('email') ?></label>
         </div>
@@ -89,7 +106,7 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
     </section>
 
     <!-- Paso 3 -->
-    <section class="card" data-step="3" x-show="step === 3" x-cloak x-transition.opacity.duration.200ms>
+    <section class="card" data-step="curso" x-show="key === 'curso'" x-cloak x-transition.opacity.duration.200ms>
       <h2 class="text-base"><?= icon('book', 'size-5 text-brand-600') ?>Curso, modalidad y montos</h2>
       <input type="hidden" name="curso_id" :value="f.curso_id"><input type="hidden" name="modalidad" :value="f.modalidad"><input type="hidden" name="sede_id" :value="f.sede_id">
       <p class="mb-2 text-[13px] font-medium text-slate-700">Curso técnico *</p>
@@ -128,11 +145,23 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
     </section>
 
     <!-- Paso 4 -->
-    <section class="card" data-step="4" x-show="step === 4" x-cloak x-transition.opacity.duration.200ms>
+    <section class="card" data-step="pagos" x-show="key === 'pagos'" x-cloak x-transition.opacity.duration.200ms>
       <h2 class="text-base"><?= icon('calendar', 'size-5 text-brand-600') ?>Plan de pagos</h2>
+      <input type="hidden" name="admision_id" :value="f.admision_id">
+      <p class="mb-2 text-[13px] font-medium text-slate-700">Admisión</p>
+      <div class="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <button type="button" @click="f.admision_id = ''" class="rounded-2xl border-2 p-3 text-left transition" :class="!f.admision_id ? 'border-brand-600 bg-brand-50/60' : 'border-slate-200 hover:border-brand-200'">
+          <span class="block font-medium text-slate-900">Sin admisión</span><span class="block text-xs text-slate-500" x-text="diaGeneral ? 'Cobro general: día ' + diaGeneral + ' de cada mes' : 'Fecha de cobro manual'"></span></button>
+        <template x-for="a in admisionesCurso" :key="a.id">
+          <button type="button" @click="f.admision_id = String(a.id)" class="rounded-2xl border-2 p-3 text-left transition" :class="String(f.admision_id) === String(a.id) ? 'border-brand-600 bg-brand-50/60' : 'border-slate-200 hover:border-brand-200'">
+            <span class="block font-medium text-slate-900" x-text="a.nombre"></span><span class="block text-xs text-slate-500" x-text="'Inicia ' + fmtDate(a.fecha_inicio) + ' · cobro día ' + a.dia_cobro"></span></button>
+        </template>
+      </div>
       <div class="form"><div class="row">
         <label>Fecha de matrícula *<input type="date" name="fecha_matricula" x-model="f.fecha_matricula" <?= $cls('fecha_matricula') ?>><?= $err('fecha_matricula') ?></label>
-        <label>Vence la 1.ª mensualidad *<input type="date" name="primer_vencimiento" x-model="f.primer_vencimiento" <?= $cls('primer_vencimiento') ?>><?= $err('primer_vencimiento') ?></label>
+        <label>Vence la 1.ª mensualidad *<input type="date" name="primer_vencimiento" x-model="f.primer_vencimiento" @input="pvManual = true" <?= $cls('primer_vencimiento') ?>>
+          <span class="text-xs font-normal text-slate-500" x-show="diaCobro && !pvManual" x-text="'Calculado: día ' + diaCobro + (admision ? ' (' + admision.nombre + ')' : ' (día de cobro general)')"></span>
+          <button type="button" class="text-left text-xs font-normal text-brand-600" x-show="pvManual && diaCobro" x-cloak @click="pvManual = false; recalcVencimiento()">Volver al día de cobro</button><?= $err('primer_vencimiento') ?></label>
         <label>Cantidad de mensualidades<div class="flex items-center gap-2"><button type="button" class="btn px-3" @click="f.cantidad_cuotas = String(Math.max(0, nCuotas - 1))">−</button><input name="cantidad_cuotas" x-model="f.cantidad_cuotas" inputmode="numeric" class="text-center tabular-nums"><button type="button" class="btn px-3" @click="f.cantidad_cuotas = String(Math.min(120, nCuotas + 1))">+</button></div></label>
       </div></div>
       <div class="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
@@ -152,21 +181,44 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
       <label class="field mt-4">Observaciones<textarea name="observaciones" x-model="f.observaciones" rows="2" placeholder="Ej.: beca parcial, acuerdo especial…"></textarea></label>
     </section>
 
+    <!-- Paso interés (prospecto) -->
+    <section class="card" data-step="interes" x-show="key === 'interes'" x-cloak x-transition.opacity.duration.200ms>
+      <h2 class="text-base"><?= icon('sparkles', 'size-5 text-brand-600') ?>¿Qué le interesa?</h2>
+      <p class="hint -mt-1">Todo es opcional. Sirve para filtrar prospectos y saber a quién llamar cuando abra una admisión.</p>
+      <div class="form">
+        <div class="row">
+          <label class="w2">Curso o técnico de interés<select name="curso_interes_id" x-model="f.curso_interes_id"><option value="">Aún no sabe</option><?php foreach ($cursos as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['nombre']) ?></option><?php endforeach; ?><option value="otro">Otro curso (no lo ofrecemos todavía)…</option></select>
+            <input name="curso_interes_texto" x-model="f.curso_interes_texto" x-show="f.curso_interes_id === 'otro'" x-cloak placeholder="Escriba el curso o técnico que busca" class="mt-1.5"><?= $err('curso_interes_texto') ?></label>
+          <label>Modalidad<select name="modalidad_interes" x-model="f.modalidad_interes"><option value="">Cualquiera</option><option value="presencial">Presencial</option><option value="virtual">Virtual</option></select></label>
+          <label>Sede<select name="sede_interes_id" x-model="f.sede_interes_id"><option value="">Cualquiera</option><?php foreach ($sedes as $s): ?><option value="<?= $s['id'] ?>"><?= e($s['nombre']) ?></option><?php endforeach; ?></select></label>
+        </div>
+        <p class="mb-2 text-[13px] font-medium text-slate-700">¿Cómo nos conoció?</p>
+        <input type="hidden" name="origen" :value="f.origen">
+        <div class="mb-4 flex flex-wrap gap-1.5"><?php foreach (origenes() as $o): ?><button type="button" class="rounded-full border px-3 py-1.5 text-xs transition" :class="f.origen === <?= e(json_encode($o)) ?> ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300'" @click="f.origen = f.origen === <?= e(json_encode($o)) ?> ? '' : <?= e(json_encode($o)) ?>"><?= e($o) ?></button><?php endforeach; ?></div>
+        <div class="row">
+          <label>Estado<select name="prospecto_estado" x-model="f.prospecto_estado"><?php foreach (prospecto_estados() as $k => [$l]) if ($k !== 'matriculado'): ?><option value="<?= $k ?>"><?= $l ?></option><?php endif; ?></select></label>
+          <label>Volver a contactar el<input type="date" name="proximo_contacto" x-model="f.proximo_contacto" min="<?= date('Y-m-d') ?>">
+            <span class="flex gap-1.5 text-xs font-normal"><?php foreach (['Mañana' => '+1 day', 'En 3 días' => '+3 day', 'En 1 semana' => '+7 day'] as $l => $d): ?><button type="button" class="text-brand-600" @click="f.proximo_contacto = '<?= date('Y-m-d', strtotime($d)) ?>'"><?= $l ?></button><?php endforeach; ?></span></label>
+        </div>
+      </div>
+    </section>
+
     <!-- Paso 5 -->
-    <section class="card" data-step="5" x-show="step === 5" x-cloak x-transition.opacity.duration.200ms>
+    <section class="card" data-step="confirmar" x-show="key === 'confirmar'" x-cloak x-transition.opacity.duration.200ms>
       <h2 class="text-base"><?= icon('check', 'size-5 text-brand-600') ?>Revisar y confirmar</h2>
       <div class="grid gap-3 sm:grid-cols-2">
-        <div class="rounded-2xl border border-slate-200 p-4"><div class="mb-2 flex justify-between"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Estudiante</p><button type="button" class="text-xs font-medium text-brand-600" @click="go(existente ? 3 : 1)" x-show="!existente">Editar</button></div>
+        <div class="rounded-2xl border border-slate-200 p-4"><div class="mb-2 flex justify-between"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Estudiante</p><button type="button" class="text-xs font-medium text-brand-600" @click="goKey('est')" x-show="!existente">Editar</button></div>
           <p class="font-semibold" x-text="existente ? existente.nombre : f.nombre"></p><p class="text-[13px] text-slate-500" x-text="existente ? existente.cedula : f.cedula"></p>
           <p class="mt-1 text-[13px] text-slate-500" x-show="!existente" x-text="[f.telefono1, f.email].filter(Boolean).join(' · ')"></p>
           <p class="text-[13px] text-slate-500" x-show="!existente" x-text="[f.provincia, f.canton, f.distrito].filter(Boolean).join(', ')"></p></div>
-        <div class="rounded-2xl border border-slate-200 p-4"><div class="mb-2 flex justify-between"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Curso</p><button type="button" class="text-xs font-medium text-brand-600" @click="go(3)">Editar</button></div>
-          <p class="font-semibold" x-text="curso?.nombre || '—'"></p><p class="text-[13px] capitalize text-slate-500" x-text="f.modalidad + ' · ' + ($refs.sedeSel?.selectedOptions[0]?.text || '')"></p></div>
-        <div class="rounded-2xl border border-slate-200 p-4 sm:col-span-2"><div class="mb-2 flex justify-between"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pagos</p><button type="button" class="text-xs font-medium text-brand-600" @click="go(4)">Editar</button></div>
+        <div class="rounded-2xl border border-slate-200 p-4"><div class="mb-2 flex justify-between"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Curso</p><button type="button" class="text-xs font-medium text-brand-600" @click="goKey(tipo === 'prospecto' ? 'interes' : 'curso')">Editar</button></div>
+          <template x-if="tipo !== 'prospecto'"><div><p class="font-semibold" x-text="curso?.nombre || '—'"></p><p class="text-[13px] capitalize text-slate-500" x-text="f.modalidad + ' · ' + sedeNombre + (admision ? ' · ' + admision.nombre : '')"></p></div></template>
+          <template x-if="tipo === 'prospecto'"><div><p class="font-semibold" x-text="f.curso_interes_id === 'otro' ? (f.curso_interes_texto || 'Otro curso') + ' (no disponible)' : (cursos.find(c => String(c.id) === String(f.curso_interes_id))?.nombre || 'Aún no define curso')"></p><p class="text-[13px] text-slate-500" x-text="[f.modalidad_interes, f.origen ? 'vía ' + f.origen : '', f.proximo_contacto ? 'contactar el ' + fmtDate(f.proximo_contacto) : ''].filter(Boolean).join(' · ')"></p></div></template></div>
+        <div class="rounded-2xl border border-slate-200 p-4 sm:col-span-2" x-show="tipo !== 'prospecto'"><div class="mb-2 flex justify-between"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Pagos</p><button type="button" class="text-xs font-medium text-brand-600" @click="goKey('pagos')">Editar</button></div>
           <div class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
             <div><p class="text-xs text-slate-500">Matrícula</p><p class="font-semibold tabular-nums" x-text="money(netoMat)"></p></div>
             <div><p class="text-xs text-slate-500">Mensualidad</p><p class="font-semibold tabular-nums" x-text="money(netoMes)"></p></div>
-            <div><p class="text-xs text-slate-500">Cuotas</p><p class="font-semibold" x-text="nCuotas + ' (desde ' + fmtDate(f.primer_vencimiento) + ')'"></p></div>
+            <div><p class="text-xs text-slate-500">Cuotas</p><p class="font-semibold" x-text="nCuotas + ' · cobro día ' + (diaPago || '—')"></p></div>
             <div><p class="text-xs text-slate-500">Total del curso</p><p class="font-semibold tabular-nums text-brand-700" x-text="money(totalCurso)"></p></div>
           </div></div>
       </div>
@@ -180,11 +232,11 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
 
     <!-- Navegación -->
     <div class="mt-5 flex items-center gap-2">
-      <button type="button" class="btn" @click="prev()" x-show="step > 1 && !(existente && step === 3)"><?= icon('chevron-left', 'size-4') ?>Atrás</button>
+      <button type="button" class="btn" @click="prev()" x-show="step > primerPaso"><?= icon('chevron-left', 'size-4') ?>Atrás</button>
       <a class="btn ghost" href="<?= url($est ? 'estudiantes/' . $est['id'] : 'estudiantes') ?>">Cancelar</a>
       <span class="ml-auto text-xs text-slate-400" x-text="'Paso ' + step + ' de ' + steps.length"></span>
       <button type="button" class="btn primary lg" @click="next()" x-show="step < steps.length">Continuar<?= icon('chevron-right', 'size-4') ?></button>
-      <button type="submit" class="btn primary lg" x-show="step === steps.length" x-cloak :disabled="sending"><span x-show="sending" class="size-4 animate-spin rounded-full border-2 border-slate-900/20 border-t-slate-900"></span><?= icon('check', 'size-4') ?>Confirmar matrícula</button>
+      <button type="submit" class="btn primary lg" x-show="step === steps.length" x-cloak :disabled="sending"><span x-show="sending" class="size-4 animate-spin rounded-full border-2 border-slate-900/20 border-t-slate-900"></span><?= icon('check', 'size-4') ?><span x-text="tipo === 'prospecto' ? 'Guardar prospecto' : 'Confirmar matrícula'"></span></button>
     </div>
   </div>
 
@@ -193,15 +245,16 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
     <div class="card sticky top-24 space-y-4">
       <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Resumen</p>
       <div class="flex items-center gap-3"><span class="flex size-10 items-center justify-center rounded-full bg-brand-50 text-sm font-bold text-brand-700" x-text="((existente ? existente.nombre : f.nombre) || '?').trim().split(/\s+/).slice(0,2).map(w => w[0] || '').join('').toUpperCase()"></span>
-        <div class="min-w-0"><p class="truncate font-semibold" x-text="(existente ? existente.nombre : f.nombre) || 'Nuevo estudiante'"></p><p class="text-xs text-slate-500" x-text="(existente ? existente.cedula : f.cedula) || 'Sin cédula'"></p></div></div>
-      <div class="space-y-2 border-t border-slate-100 pt-4 text-[13px]">
+        <div class="min-w-0"><p class="truncate font-semibold" x-text="(existente ? existente.nombre : f.nombre) || (tipo === 'prospecto' ? 'Nuevo prospecto' : 'Nuevo estudiante')"></p><p class="text-xs text-slate-500" x-text="(existente ? existente.cedula : f.cedula) || 'Sin cédula'"></p></div></div>
+      <div class="space-y-2 border-t border-slate-100 pt-4 text-[13px]" x-show="tipo !== 'prospecto'">
         <p class="flex justify-between gap-2"><span class="text-slate-500">Curso</span><span class="text-right font-medium" x-text="curso?.nombre || '—'"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Modalidad</span><span class="font-medium capitalize" x-text="f.modalidad"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Matrícula</span><span class="font-medium tabular-nums" x-text="money(netoMat)"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Mensualidad</span><span class="font-medium tabular-nums" x-text="money(netoMes) + ' × ' + nCuotas"></span></p>
+        <p class="flex justify-between"><span class="text-slate-500">Día de cobro</span><span class="font-medium" x-text="diaPago ? 'día ' + diaPago : '—'"></span></p>
+        <p class="flex justify-between gap-2" x-show="admision"><span class="text-slate-500">Admisión</span><span class="text-right font-medium" x-text="admision?.nombre"></span></p>
       </div>
-      <div class="rounded-2xl bg-brand-600 p-4 text-white"><p class="text-xs text-brand-100">Total del curso</p><p class="text-2xl font-semibold tabular-nums" x-text="money(totalCurso)"></p></div>
+      <div class="rounded-2xl bg-brand-600 p-4 text-white" x-show="tipo !== 'prospecto'"><p class="text-xs text-brand-100">Total del curso</p><p class="text-2xl font-semibold tabular-nums" x-text="money(totalCurso)"></p></div>
     </div>
   </aside>
-  <select x-ref="sedeSel" x-model="f.sede_id" class="hidden" tabindex="-1" aria-hidden="true"><?php foreach ($sedes as $s): ?><option value="<?= $s['id'] ?>"><?= e($s['nombre']) ?></option><?php endforeach; ?></select>
-</form>
+  </form>
