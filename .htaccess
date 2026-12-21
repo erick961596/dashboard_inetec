@@ -4,7 +4,8 @@ DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  # Si está en una subcarpeta, ajuste: RewriteBase /subcarpeta/
+  # Instalado en inetec.cr/panel. Si lo mueve a otra carpeta, cambie esta línea (en la raíz: RewriteBase /)
+  RewriteBase /panel/
   # Bloquear carpetas internas
   RewriteRule ^(app|storage|install|cron)(/|$) - [F,L]
   RewriteRule ^config(\.sample)?\.php$ - [F,L]
