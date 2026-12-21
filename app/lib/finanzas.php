@@ -46,6 +46,9 @@ function enrich_cuota(array $c): array {
     return $c;
 }
 
+/** Número de cuota reservado para el pago de certificados (va al final del plan). */
+const CUOTA_CERTIFICADO = 999;
+
 /** Genera la cuota de matrícula y las mensualidades de una matrícula. */
 function generar_cuotas(int $matriculaId, array $m): void {
     $netoMat = max(0, (float)$m['monto_matricula'] - (float)$m['descuento_matricula']);
@@ -57,6 +60,7 @@ function generar_cuotas(int $matriculaId, array $m): void {
     $first = new DateTime($m['primer_vencimiento']);
     $day = (int)$first->format('d');
     $cada4 = ($m['frecuencia'] ?? 'mensual') === 'cada4';
+    $ultima = $m['fecha_matricula'];
     for ($i = 1; $i <= (int)$m['cantidad_cuotas']; $i++) {
         if ($cada4) {
             $d = (clone $first)->modify('+' . (28 * ($i - 1)) . ' day');
@@ -67,6 +71,12 @@ function generar_cuotas(int $matriculaId, array $m): void {
         }
         q('INSERT INTO cuotas (matricula_id, numero, concepto, fecha_vencimiento, monto, estado) VALUES (?,?,?,?,?,?)',
           [$matriculaId, $i, 'Mensualidad ' . $i, $d->format('Y-m-d'), $netoMes, $netoMes > 0 ? 'pendiente' : 'pagada']);
+        $ultima = $d->format('Y-m-d');
+    }
+    // Pago de certificados: vence junto con la última mensualidad
+    if ((float)($m['monto_certificado'] ?? 0) > 0) {
+        q('INSERT INTO cuotas (matricula_id, numero, concepto, fecha_vencimiento, monto, estado) VALUES (?,?,?,?,?,?)',
+          [$matriculaId, CUOTA_CERTIFICADO, 'Pago de certificados', $ultima, (float)$m['monto_certificado'], 'pendiente']);
     }
 }
 
@@ -77,6 +87,7 @@ function plan_cuotas(array $m): array {
     if ($netoMat > 0) $p[0] = $netoMat;
     $netoMes = max(0, (float)$m['mensualidad'] - (float)$m['descuento_mensualidad']);
     if ($netoMes > 0) for ($i = 1; $i <= (int)$m['cantidad_cuotas']; $i++) $p[$i] = $netoMes;
+    if ((float)($m['monto_certificado'] ?? 0) > 0) $p[CUOTA_CERTIFICADO] = (float)$m['monto_certificado'];
     return $p;
 }
 

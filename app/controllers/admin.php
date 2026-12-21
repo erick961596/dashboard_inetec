@@ -140,7 +140,7 @@ function admision_save(): void {
     redirect('catalogos', ['tab' => 'admisiones']);
 }
 
-const CONFIG_CAMPOS = ['institucion_nombre','dia_cobro_general','frecuencia_cobro_general','moneda','mora_interes_desde','mora_tasa_mensual','mora_dias_gracia','comprobante_obligatorio','recordatorio_dias_antes','recordatorio_auto_mora','recordatorio_mora_cada_dias',
+const CONFIG_CAMPOS = ['institucion_nombre','dia_cobro_general','frecuencia_cobro_general','monto_certificado','moneda','mora_interes_desde','mora_tasa_mensual','mora_dias_gracia','comprobante_obligatorio','recordatorio_dias_antes','recordatorio_auto_mora','recordatorio_mora_cada_dias',
     'correo_remitente','correo_remitente_nombre','correo_copia_admin','smtp_host','smtp_puerto','smtp_seguridad','smtp_usuario','smtp_clave',
     'plantilla_recordatorio_asunto','plantilla_recordatorio_cuerpo','plantilla_cobro_asunto','plantilla_cobro_cuerpo','plantilla_vencimiento_asunto','plantilla_vencimiento_cuerpo'];
 
@@ -163,6 +163,7 @@ function config_save(): void {
         if (in_array($k, ['mora_dias_gracia','recordatorio_dias_antes','recordatorio_mora_cada_dias','smtp_puerto'], true)) $v = (string)max(0, (int)$v);
         if ($k === 'frecuencia_cobro_general' && !isset(frecuencias()[$v])) $v = 'mensual';
         if ($k === 'mora_interes_desde' && $v !== 'vencimiento') $v = 'gracia';
+        if ($k === 'monto_certificado') $v = (string)max(0, money_in($v));
         if ($k === 'dia_cobro_general') $v = $v === '' ? '' : (string)min(28, max(1, (int)$v));
         $old = setting($k);
         if ($old === $v) continue;

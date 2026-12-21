@@ -19,6 +19,7 @@
   <label>Descuento a la matrícula<input name="descuento_matricula" value="<?= e($mv('descuento_matricula', '0')) ?>" inputmode="decimal" data-money></label>
   <label>Mensualidad<input name="mensualidad" value="<?= e($mv('mensualidad')) ?>" inputmode="decimal" data-money></label>
   <label>Descuento a la mensualidad<input name="descuento_mensualidad" value="<?= e($mv('descuento_mensualidad', '0')) ?>" inputmode="decimal" data-money></label>
+  <label>Pago de certificados<input name="monto_certificado" value="<?= e($mv('monto_certificado', setting('monto_certificado', '20000'))) ?>" inputmode="decimal" data-money></label>
 </div>
 <p class="neto" data-neto></p>
 <?php if ($nueva): ?>

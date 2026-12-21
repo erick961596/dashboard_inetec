@@ -5,6 +5,9 @@
     <label>Símbolo de moneda<input name="moneda" value="<?= e($c['moneda']) ?>" maxlength="4"></label>
     <label>Comprobante obligatorio<select name="comprobante_obligatorio"><option value="1">Sí (excepto efectivo)</option><option value="0" <?= $c['comprobante_obligatorio'] === '0' ? 'selected' : '' ?>>No</option></select></label>
   </div></fieldset>
+  <fieldset><legend>Pago de certificados</legend><div class="row">
+    <label class="max-w-xs">Monto por defecto (<?= e(setting('moneda', '₡')) ?>)<input name="monto_certificado" value="<?= e($c['monto_certificado']) ?>" inputmode="decimal"></label>
+  </div><p class="hint">Se agrega al final del plan de pagos de cada matrícula, con la fecha de la última mensualidad. Al matricular se puede cambiar o quitar (poner 0).</p></fieldset>
   <fieldset><legend>Cobro de mensualidades (sin admisión)</legend><div class="row">
     <label>Frecuencia<select name="frecuencia_cobro_general"><?php foreach (frecuencias() as $k => $v): ?><option value="<?= $k ?>" <?= $c['frecuencia_cobro_general'] === $k ? 'selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></label>
     <label>Día de cobro mensual (1 a 28)<input type="number" min="1" max="28" name="dia_cobro_general" value="<?= e($c['dia_cobro_general']) ?>" placeholder="Vacío = fecha manual"></label>

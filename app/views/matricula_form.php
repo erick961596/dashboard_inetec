@@ -1,5 +1,5 @@
 <?php
-$campos = ['referido','referido_por','rifa','condicion','frecuencia','curso_interes_texto','prospecto_condicion','curso_interes_id','sede_interes_id','modalidad_interes','origen','proximo_contacto','prospecto_estado','cedula_existente','admision_id','nombre','cedula','fecha_nacimiento','telefono1','telefono2','email','provincia','canton','distrito','direccion','curso_id','modalidad','sede_id','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','fecha_matricula','primer_vencimiento','cantidad_cuotas','observaciones','gestion_canal','gestion_nota'];
+$campos = ['monto_certificado','referido','referido_por','rifa','condicion','frecuencia','curso_interes_texto','prospecto_condicion','curso_interes_id','sede_interes_id','modalidad_interes','origen','proximo_contacto','prospecto_estado','cedula_existente','admision_id','nombre','cedula','fecha_nacimiento','telefono1','telefono2','email','provincia','canton','distrito','direccion','curso_id','modalidad','sede_id','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','fecha_matricula','primer_vencimiento','cantidad_cuotas','observaciones','gestion_canal','gestion_nota'];
 $vals = [];
 foreach ($campos as $k) if (($v = old($k, null)) !== null && $v !== '') $vals[$k] = (string)$v;
 if (!empty($convertir) && !$vals) {
@@ -18,6 +18,7 @@ $cfg = [
   'diaCobroGeneral' => (int)setting('dia_cobro_general', '0'),
   'frecuenciaGeneral' => setting('frecuencia_cobro_general', 'mensual'),
   'tipo' => $tipo,
+  'montoCertificado' => (float)setting('monto_certificado', '20000'),
   'referentes' => array_column(rows("SELECT DISTINCT e.nombre FROM estudiantes e JOIN matriculas m ON m.estudiante_id = e.id ORDER BY e.nombre LIMIT 2000"), 'nombre'),
   'puedePagar' => can('pagos.registrar'),
   'comprobanteObligatorio' => setting('comprobante_obligatorio', '1') === '1',
@@ -207,6 +208,11 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
           <button type="button" class="text-left text-xs font-normal text-brand-600" x-show="pvManual && autoCalc" x-cloak @click="pvManual = false; recalcVencimiento()">Volver a la fecha calculada</button><?= $err('primer_vencimiento') ?></label>
         <label>Cantidad de mensualidades<div class="flex items-center gap-2"><button type="button" class="btn px-3" @click="f.cantidad_cuotas = String(Math.max(0, nCuotas - 1))">−</button><input name="cantidad_cuotas" x-model="f.cantidad_cuotas" inputmode="numeric" class="text-center tabular-nums"><button type="button" class="btn px-3" @click="f.cantidad_cuotas = String(Math.min(120, nCuotas + 1))">+</button></div></label>
       </div></div>
+      <div class="mb-3 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 px-4 py-3">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-50 text-gold-700"><?= icon('id', 'size-4') ?></span>
+        <span class="min-w-40 flex-1"><span class="block text-sm font-medium text-slate-900">Pago de certificados</span><span class="block text-xs text-slate-500">Se cobra al final, con la última mensualidad. Ponga 0 si no aplica.</span></span>
+        <div class="relative w-36"><span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400"><?= e(setting('moneda', '₡')) ?></span><input name="monto_certificado" x-model="f.monto_certificado" inputmode="decimal" class="pl-7 text-right tabular-nums"></div>
+      </div>
       <div class="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-2xl bg-brand-50 px-4 py-3 text-sm text-brand-800">
         <span>Paga <strong x-text="cobroTexto"></strong></span>
         <span>Última cuota: <strong x-text="ultimaCuota ? fmtDate(ultimaCuota) : '—'"></strong></span>
@@ -214,8 +220,8 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
       </div>
       <div class="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
         <template x-for="c in plan" :key="c.n">
-          <div class="rounded-xl border px-3 py-2" :class="c.n === 0 ? 'border-gold-300 bg-gold-50' : 'border-slate-200'">
-            <p class="text-[11px] font-medium uppercase tracking-wide text-slate-500" x-text="c.n === 0 ? 'Matrícula' : 'Cuota ' + c.n"></p>
+          <div class="rounded-xl border px-3 py-2" :class="c.n === 0 || c.n === 999 ? 'border-gold-300 bg-gold-50' : 'border-slate-200'">
+            <p class="text-[11px] font-medium uppercase tracking-wide text-slate-500" x-text="c.n === 0 ? 'Matrícula' : (c.n === 999 ? 'Certificados' : 'Cuota ' + c.n)"></p>
             <p class="text-sm font-semibold tabular-nums" x-text="money(c.monto)"></p>
             <p class="text-xs text-slate-500" x-text="fmtDate(c.fecha)"></p>
           </div>
@@ -243,7 +249,7 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
               <div class="flex items-center gap-3 rounded-xl border p-2.5 transition" :class="pago.items[c.n] !== undefined ? 'border-brand-600 bg-brand-50/60' : 'border-slate-200'">
                 <button type="button" class="flex flex-1 items-center gap-2 text-left" @click="togglePagoItem(c)">
                   <span class="flex size-5 shrink-0 items-center justify-center rounded-md border-2" :class="pago.items[c.n] !== undefined ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300'"><svg x-show="pago.items[c.n] !== undefined" class="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5"><path d="M20 6 9 17l-5-5"/></svg></span>
-                  <span><span class="block text-sm font-medium" x-text="c.n === 0 ? 'Matrícula' : 'Cuota ' + c.n"></span><span class="block text-xs text-slate-500" x-text="money(c.monto) + ' · vence ' + fmtDate(c.fecha)"></span></span>
+                  <span><span class="block text-sm font-medium" x-text="c.n === 0 ? 'Matrícula' : (c.n === 999 ? 'Certificados' : 'Cuota ' + c.n)"></span><span class="block text-xs text-slate-500" x-text="money(c.monto) + ' · vence ' + fmtDate(c.fecha)"></span></span>
                 </button>
                 <div class="relative w-28" x-show="pago.items[c.n] !== undefined"><span class="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-xs text-slate-400"><?= e(setting('moneda', '₡')) ?></span>
                   <input x-model="pago.items[c.n]" :name="'pago_monto[' + c.n + ']'" :disabled="pago.items[c.n] === undefined" inputmode="decimal" class="py-1.5 pl-6 text-right text-sm tabular-nums" title="Monto que paga (puede ser un abono)"></div>
@@ -342,6 +348,7 @@ $cls = fn($k) => ':class="errors.' . $k . ' && \'border-rose-400 ring-4 ring-ros
         <p class="flex justify-between"><span class="text-slate-500">Condición</span><span class="font-medium" x-text="f.condicion"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Matrícula</span><span class="font-medium tabular-nums" x-text="money(netoMat)"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Mensualidad</span><span class="font-medium tabular-nums" x-text="money(netoMes) + ' × ' + nCuotas"></span></p>
+        <p class="flex justify-between" x-show="netoCert > 0"><span class="text-slate-500">Certificados</span><span class="font-medium tabular-nums" x-text="money(netoCert)"></span></p>
         <p class="flex justify-between"><span class="text-slate-500">Cobro</span><span class="font-medium" x-text="cobroTexto"></span></p>
         <p class="flex justify-between gap-2" x-show="admision"><span class="text-slate-500">Admisión</span><span class="text-right font-medium" x-text="admision?.nombre"></span></p>
       </div>

@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Actualizaciones de la base de datos. Se aplican solas (una vez) al entrar al sistema,
  * así una instalación existente en cPanel no necesita correr SQL a mano.
  */
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 function migraciones(): array {
     return [
@@ -60,6 +60,11 @@ function migraciones(): array {
             "ALTER TABLE matriculas ADD COLUMN referido_por VARCHAR(150) NULL AFTER rifa",
             "UPDATE matriculas SET modalidad = 'virtual_sincronico' WHERE modalidad = 'virtual'",
             "UPDATE estudiantes SET modalidad_interes = 'virtual_sincronico' WHERE modalidad_interes = 'virtual'",
+        ],
+        5 => [
+            // Pago de certificados: cuota extra al final del plan (número 999), monto por defecto configurable
+            "ALTER TABLE matriculas ADD COLUMN monto_certificado DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER descuento_mensualidad",
+            "INSERT IGNORE INTO configuracion (clave, valor) VALUES ('monto_certificado', '20000')",
         ],
     ];
 }

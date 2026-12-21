@@ -45,7 +45,7 @@ export function matriculaWizard(cfg = {}) {
     f: Object.assign({
       estudiante_id: '', nombre: '', cedula: '', cedula_existente: '', fecha_nacimiento: '', telefono1: '', telefono2: '', email: '',
       provincia: '', canton: '', distrito: '', direccion: '',
-      curso_id: '', modalidad: 'presencial', condicion: 'REGULAR', rifa: '0', referido: '0', referido_por: '', sede_id: '', admision_id: '', monto_matricula: '', descuento_matricula: '0', mensualidad: '', descuento_mensualidad: '0',
+      curso_id: '', modalidad: 'presencial', condicion: 'REGULAR', rifa: '0', referido: '0', referido_por: '', sede_id: '', admision_id: '', monto_matricula: '', descuento_matricula: '0', mensualidad: '', descuento_mensualidad: '0', monto_certificado: String(cfg.montoCertificado ?? 0),
       fecha_matricula: iso(new Date()), primer_vencimiento: '', cantidad_cuotas: '12', frecuencia: cfg.frecuenciaGeneral === 'cada4' ? 'cada4' : 'mensual', observaciones: '', gestion_canal: 'Presencial', gestion_nota: '',
       curso_interes_id: '', curso_interes_texto: '', sede_interes_id: '', modalidad_interes: '', origen: '', proximo_contacto: '', prospecto_estado: 'nuevo', prospecto_condicion: '',
     }, cfg.values || {}),
@@ -112,7 +112,8 @@ export function matriculaWizard(cfg = {}) {
     get netoMat() { return Math.max(0, num(this.f.monto_matricula) - this.descuento(this.f.monto_matricula, this.f.descuento_matricula, this.descMatPct)); },
     get netoMes() { return Math.max(0, num(this.f.mensualidad) - this.descuento(this.f.mensualidad, this.f.descuento_mensualidad, this.descMesPct)); },
     get nCuotas() { return Math.max(0, Math.min(120, parseInt(this.f.cantidad_cuotas || '0', 10) || 0)); },
-    get totalCurso() { return this.netoMat + this.netoMes * this.nCuotas; },
+    get netoCert() { return Math.max(0, num(this.f.monto_certificado)); },
+    get totalCurso() { return this.netoMat + this.netoMes * this.nCuotas + this.netoCert; },
     get diaCobro() { return this.admision ? Number(this.admision.dia_cobro) : this.diaGeneral; },
     get cada4() { return this.f.frecuencia === 'cada4'; },
     /** Si el primer vencimiento se calcula solo (y no lo escogió el usuario). */
@@ -127,6 +128,11 @@ export function matriculaWizard(cfg = {}) {
       return 'día ' + this.diaPago + ' de cada mes';
     },
     admisionCobro(a) { return a.frecuencia === 'cada4' ? 'cobro cada 4 semanas' : 'cobro día ' + a.dia_cobro; },
+    /** Agrega el pago de certificados al final del plan (vence con la última mensualidad). */
+    conCertificado(out) {
+      if (this.netoCert > 0) out.push({ n: 999, concepto: 'Pago de certificados', fecha: out.length ? out[out.length - 1].fecha : this.f.fecha_matricula, monto: this.netoCert });
+      return out;
+    },
     get plan() {
       const out = [];
       if (this.netoMat > 0) out.push({ n: 0, concepto: 'Matrícula', fecha: this.f.fecha_matricula, monto: this.netoMat });
@@ -134,7 +140,7 @@ export function matriculaWizard(cfg = {}) {
       const [y, m, d] = this.f.primer_vencimiento.split('-').map(Number);
       if (this.cada4) {
         for (let i = 1; i <= this.nCuotas; i++) out.push({ n: i, concepto: 'Mensualidad ' + i, fecha: sumarDias(this.f.primer_vencimiento, 28 * (i - 1)), monto: this.netoMes });
-        return out;
+        return this.conCertificado(out);
       }
       for (let i = 1; i <= this.nCuotas; i++) {
         const base = new Date(y, m - 1 + (i - 1), 1);
@@ -142,7 +148,7 @@ export function matriculaWizard(cfg = {}) {
         base.setDate(Math.min(d, last));
         out.push({ n: i, concepto: 'Mensualidad ' + i, fecha: iso(base), monto: this.netoMes });
       }
-      return out;
+      return this.conCertificado(out);
     },
     get pagoTotal() { return this.pago.on ? Object.values(this.pago.items).reduce((t, v) => t + num(v), 0) : 0; },
     togglePagoItem(c) {

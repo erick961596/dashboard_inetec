@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const CAMPOS_ESTUDIANTE = ['nombre','cedula','fecha_nacimiento','email','telefono1','telefono2','provincia','canton','distrito','direccion'];
-const CAMPOS_MATRICULA = ['curso_id','sede_id','admision_id','modalidad','condicion','rifa','referido_por','fecha_matricula','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','cantidad_cuotas','frecuencia','primer_vencimiento','observaciones'];
+const CAMPOS_MATRICULA = ['curso_id','sede_id','admision_id','modalidad','condicion','rifa','referido_por','fecha_matricula','monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','monto_certificado','cantidad_cuotas','frecuencia','primer_vencimiento','observaciones'];
 
 /** Filtros de la lista de estudiantes (también los usa la exportación a Excel). */
 function estudiantes_filtro(): array {
@@ -103,7 +103,7 @@ function validar_estudiante(array $d, int $ignorarId = 0, bool $requiereCedula =
 function leer_matricula(): array {
     $m = [];
     foreach (CAMPOS_MATRICULA as $k) $m[$k] = trim((string)($_POST[$k] ?? ''));
-    foreach (['monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad'] as $k) $m[$k] = money_in($m[$k]);
+    foreach (['monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','monto_certificado'] as $k) $m[$k] = money_in($m[$k]);
     $m['curso_id'] = (int)$m['curso_id']; $m['sede_id'] = (int)$m['sede_id']; $m['admision_id'] = (int)$m['admision_id'] ?: null; $m['cantidad_cuotas'] = (int)$m['cantidad_cuotas'];
     if (!isset(frecuencias()[$m['frecuencia']])) $m['frecuencia'] = 'mensual';
     if (!in_array($m['condicion'], condiciones_matricula(), true)) $m['condicion'] = 'REGULAR';
@@ -126,7 +126,7 @@ function validar_matricula(array $m, bool $nueva = true): array {
         if (!valid_date($m['primer_vencimiento'])) $err[] = 'Indique la fecha de la primera mensualidad.';
         if ($m['cantidad_cuotas'] < 0 || $m['cantidad_cuotas'] > 120) $err[] = 'Cantidad de mensualidades inválida.';
     }
-    foreach (['monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad'] as $k) if ($m[$k] < 0) $err[] = 'Los montos no pueden ser negativos.';
+    foreach (['monto_matricula','descuento_matricula','mensualidad','descuento_mensualidad','monto_certificado'] as $k) if ($m[$k] < 0) $err[] = 'Los montos no pueden ser negativos.';
     if ($m['descuento_matricula'] > $m['monto_matricula']) $err[] = 'El descuento de matrícula no puede ser mayor al monto.';
     if ($m['descuento_mensualidad'] > $m['mensualidad']) $err[] = 'El descuento de mensualidad no puede ser mayor a la mensualidad.';
     return array_unique($err);
@@ -299,7 +299,7 @@ function matricula_update(int $id): void {
     if ($err) { foreach ($err as $x) flash('error', $x); redirect("matriculas/$id/editar"); }
     $nuevo = ['curso_id' => $m['curso_id'], 'sede_id' => $m['sede_id'], 'admision_id' => $m['admision_id'], 'modalidad' => $m['modalidad'], 'condicion' => $m['condicion'], 'rifa' => $m['rifa'], 'referido_por' => $m['referido_por'], 'estado' => $estado,
         'monto_matricula' => $m['monto_matricula'], 'descuento_matricula' => $m['descuento_matricula'],
-        'mensualidad' => $m['mensualidad'], 'descuento_mensualidad' => $m['descuento_mensualidad'], 'observaciones' => $m['observaciones']];
+        'mensualidad' => $m['mensualidad'], 'descuento_mensualidad' => $m['descuento_mensualidad'], 'monto_certificado' => $m['monto_certificado'], 'observaciones' => $m['observaciones']];
     db()->beginTransaction();
     $set = implode(', ', array_map(fn($k) => "$k = ?", array_keys($nuevo)));
     q("UPDATE matriculas SET $set, updated_at = NOW() WHERE id = ?", array_merge(array_values($nuevo), [$id]));
@@ -308,9 +308,22 @@ function matricula_update(int $id): void {
     $netoMat = max(0, $m['monto_matricula'] - $m['descuento_matricula']);
     $ajustadas = 0;
     if ($netoMes != (float)$antes['mensualidad'] - (float)$antes['descuento_mensualidad'])
-        $ajustadas += q("UPDATE cuotas SET monto = ? WHERE matricula_id = ? AND numero > 0 AND estado = 'pendiente' AND pagado = 0", [$netoMes, $id])->rowCount();
+        $ajustadas += q("UPDATE cuotas SET monto = ? WHERE matricula_id = ? AND numero BETWEEN 1 AND ? AND estado = 'pendiente' AND pagado = 0", [$netoMes, $id, CUOTA_CERTIFICADO - 1])->rowCount();
     if ($netoMat != (float)$antes['monto_matricula'] - (float)$antes['descuento_matricula'])
         $ajustadas += q("UPDATE cuotas SET monto = ? WHERE matricula_id = ? AND numero = 0 AND estado = 'pendiente' AND pagado = 0", [$netoMat, $id])->rowCount();
+    // Pago de certificados: ajustar, crear o quitar la cuota si cambió el monto
+    if ((float)$m['monto_certificado'] != (float)$antes['monto_certificado']) {
+        $cert = row('SELECT * FROM cuotas WHERE matricula_id = ? AND numero = ?', [$id, CUOTA_CERTIFICADO]);
+        if ($cert && (float)$cert['pagado'] == 0.0 && $cert['estado'] === 'pendiente') {
+            if ($m['monto_certificado'] > 0) q('UPDATE cuotas SET monto = ? WHERE id = ?', [$m['monto_certificado'], $cert['id']]);
+            else q("UPDATE cuotas SET estado = 'anulada' WHERE id = ?", [$cert['id']]);
+            $ajustadas++;
+        } elseif (!$cert && $m['monto_certificado'] > 0) {
+            $ult = val("SELECT MAX(fecha_vencimiento) FROM cuotas WHERE matricula_id = ? AND estado <> 'anulada'", [$id]) ?: date('Y-m-d');
+            q('INSERT INTO cuotas (matricula_id, numero, concepto, fecha_vencimiento, monto, estado) VALUES (?,?,?,?,?,?)', [$id, CUOTA_CERTIFICADO, 'Pago de certificados', $ult, $m['monto_certificado'], 'pendiente']);
+            $ajustadas++;
+        }
+    }
     // Al retirar o finalizar, se anulan las cuotas pendientes sin abonos futuras
     if ($estado === 'retirada' && $antes['estado'] !== 'retirada') {
         $ajustadas += q("UPDATE cuotas SET estado = 'anulada' WHERE matricula_id = ? AND estado = 'pendiente' AND pagado = 0 AND fecha_vencimiento > CURDATE()", [$id])->rowCount();

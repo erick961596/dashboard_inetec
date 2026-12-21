@@ -126,6 +126,7 @@ Los textos se editan en *Configuración → Plantillas* (variables `{nombre} {cu
 
 - **Modalidades**: Presencial, Virtual asincrónico, Virtual sincrónico y Mixto.
 - **Condición** de la matrícula: REGULAR, BECADO, IMAS, JUDESUR, EMPLÉATE, MEP, INA, N/A.
+- **Pago de certificados**: cuota extra al final del plan (vence con la última mensualidad). Monto por defecto ₡20,000 en *Configuración*; se puede cambiar o poner 0 en cada matrícula.
 - **Rifa** (sí/no) y **programa de referidos** (nombre de quien lo refirió).
 - **Pago al matricular**: en el paso de pagos se marca lo que paga (matrícula y/o primeras cuotas, admite abonos), el método, la referencia y el comprobante. Solo aparece para usuarios con el permiso *Registrar pagos*.
 - En *Estudiantes* hay filtros por admisión, modalidad, condición, rifa, referidos y monto de matrícula, y el botón **Exportar a Excel** exporta lo filtrado.
