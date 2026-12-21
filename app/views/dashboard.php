@@ -31,7 +31,8 @@
     <a class="kpi ok" href="<?= url('pagos') ?>"><span>Cobrado este mes</span><strong><?= money($cobrado_mes) ?></strong><small>Hoy: <?= money($cobrado_hoy) ?></small></a>
     <div class="kpi gold"><span>Vence en los próximos 7 días</span><strong><?= money($por_vencer) ?></strong><small>Cuotas todavía al día</small></div>
     <a class="kpi" href="<?= url('estudiantes', ['estado' => 'activa']) ?>"><span>Estudiantes activos</span><strong><?= $activos ?></strong><small><?= $mat_mes ?> matrícula(s) este mes</small></a>
-    <a class="kpi gold" href="<?= url('prospectos', (int)$prospectos['hoy'] ? ['hoy' => 1] : []) ?>"><span>Prospectos abiertos</span><strong><?= (int)$prospectos['abiertos'] ?></strong><small><?= (int)$prospectos['mes'] ?> nuevos este mes<?= (int)$prospectos['hoy'] ? ' · <b class="text-rose-600">' . (int)$prospectos['hoy'] . ' por contactar</b>' : '' ?></small></a>
+    <a class="kpi" href="<?= url('estudiantes', ['estado' => 'activa', 'rifa' => 1]) ?>"><span>🎟 En la rifa</span><strong><?= $rifa ?></strong><small>Matriculados activos que participan</small></a>
+    <a class="kpi gold col-span-2" href="<?= url('prospectos', (int)$prospectos['hoy'] ? ['hoy' => 1] : []) ?>"><span>Prospectos abiertos</span><strong><?= (int)$prospectos['abiertos'] ?></strong><small><?= (int)$prospectos['mes'] ?> nuevos este mes<?= (int)$prospectos['hoy'] ? ' · <b class="text-rose-600">' . (int)$prospectos['hoy'] . ' por contactar</b>' : '' ?></small></a>
   </div>
 </div>
 
@@ -49,6 +50,25 @@
   </section>
 
   <div class="space-y-5 xl:col-span-2">
+    <?php if (can('prospectos.ver')): $venc = array_filter($seguimientos, fn($r) => (int)$r['atraso'] >= 0); ?>
+    <section class="card <?= $venc ? 'border-gold-300 ring-4 ring-gold-500/10' : '' ?>">
+      <div class="mb-3 flex items-center justify-between gap-2">
+        <h2 class="mb-0"><?= icon('bell', 'size-4 text-gold-600') ?>Seguimientos de prospectos</h2>
+        <?php if ($venc): ?><span class="badge red"><?= count($venc) ?> para hoy</span><?php endif; ?>
+      </div>
+      <?php if ($seguimientos): ?><ul class="divide-y divide-slate-100">
+      <?php foreach ($seguimientos as $sg): [$cuando, $col] = seguimiento_cuando($sg); $tel = preg_replace('/\D/', '', (string)$sg['telefono1']); ?>
+        <li class="flex items-center gap-3 py-2.5">
+          <div class="min-w-0 flex-1"><a class="block truncate font-medium text-slate-800" href="<?= url('estudiantes/' . $sg['id']) ?>"><?= e($sg['nombre']) ?></a>
+            <div class="truncate text-xs text-slate-500"><?= e(implode(' · ', array_filter([$sg['prospecto_condicion'], $sg['curso']]))) ?: 'Sin curso definido' ?><?= $sg['ultima_nota'] ? ' · “' . e(mb_strimwidth($sg['ultima_nota'], 0, 60, '…')) . '”' : '' ?></div></div>
+          <span class="badge <?= $col ?> shrink-0"><?= e($cuando) ?></span>
+          <?php if ($tel): ?><a class="btn sm shrink-0 text-emerald-700" href="https://wa.me/506<?= e(substr($tel, -8)) ?>" target="_blank" rel="noopener" title="WhatsApp"><?= icon('whatsapp', 'size-3.5') ?></a><?php endif; ?>
+        </li>
+      <?php endforeach; ?></ul>
+      <a class="mt-2 inline-block text-xs font-medium" href="<?= url('prospectos', ['hoy' => 1]) ?>">Ver todos los pendientes →</a>
+      <?php else: ?><p class="text-slate-500">No hay seguimientos programados para los próximos 7 días.</p><?php endif; ?>
+    </section>
+    <?php endif; ?>
     <section class="card">
       <h2>Actividad del equipo hoy</h2>
       <ul class="divide-y divide-slate-100">

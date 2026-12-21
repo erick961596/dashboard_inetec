@@ -4,7 +4,11 @@
   <label class="w2">Curso técnico *<select name="curso_id" required data-curso><option value="">Seleccione…</option>
     <?php foreach ($cursos as $c): ?><option value="<?= $c['id'] ?>" data-duracion="<?= (int)$c['duracion_meses'] ?>" data-matricula="<?= e($c['matricula_base']) ?>" data-mensualidad="<?= e($c['mensualidad_base']) ?>" <?= $mv('curso_id') == $c['id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option><?php endforeach; ?>
   </select></label>
-  <label>Modalidad *<select name="modalidad" required><option value="presencial" <?= $mv('modalidad') === 'presencial' ? 'selected' : '' ?>>Presencial</option><option value="virtual" <?= $mv('modalidad') === 'virtual' ? 'selected' : '' ?>>Virtual</option></select></label>
+  <label>Modalidad *<select name="modalidad" required><?php foreach (modalidades() as $k => $l): ?><option value="<?= $k ?>" <?= $mv('modalidad') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></label>
+  <label>Rifa<select name="rifa"><option value="0">No participa</option><option value="1" <?= (string)$mv('rifa') === '1' ? 'selected' : '' ?>>Participa</option></select></label>
+  <label x-data="{ r: <?= $mv('referido_por') ? 'true' : 'false' ?> }">Programa de referidos<select name="referido" @change="r = $el.value === '1'"><option value="0">No vino referido</option><option value="1" <?= $mv('referido_por') ? 'selected' : '' ?>>Sí, lo refirió…</option></select>
+    <input name="referido_por" value="<?= e($mv('referido_por')) ?>" x-show="r" x-cloak placeholder="Nombre del estudiante o persona" class="mt-1.5"></label>
+  <label>Condición *<select name="condicion" required><?php foreach (condiciones_matricula() as $cn): ?><option <?= $mv('condicion', 'REGULAR') === $cn ? 'selected' : '' ?>><?= e($cn) ?></option><?php endforeach; ?></select></label>
   <?php if (!empty($admisiones) || !empty($m['admision_id'])): ?><label>Admisión<select name="admision_id"><option value="">Sin admisión</option><?php foreach ($admisiones as $a): ?><option value="<?= $a['id'] ?>" <?= $mv('admision_id') == $a['id'] ? 'selected' : '' ?>><?= e($a['nombre']) ?> (<?= ($a['frecuencia'] ?? '') === 'cada4' ? 'cada 4 semanas' : 'cobro día ' . (int)$a['dia_cobro'] ?>)</option><?php endforeach; ?></select></label><?php endif; ?>
   <label>Sede *<select name="sede_id" required><?php foreach ($sedes as $s): ?><option value="<?= $s['id'] ?>" <?= $mv('sede_id') == $s['id'] ? 'selected' : '' ?>><?= e($s['nombre']) ?></option><?php endforeach; ?></select></label>
 </div>

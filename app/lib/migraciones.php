@@ -5,7 +5,7 @@ declare(strict_types=1);
  * Actualizaciones de la base de datos. Se aplican solas (una vez) al entrar al sistema,
  * así una instalación existente en cPanel no necesita correr SQL a mano.
  */
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 function migraciones(): array {
     return [
@@ -50,6 +50,16 @@ function migraciones(): array {
             "UPDATE configuracion SET valor = 'Recordatorio: su {concepto} vence el {vencimiento} - {institucion}' WHERE clave = 'plantilla_recordatorio_asunto' AND valor = 'Recordatorio de pago - {institucion}'",
             "UPDATE configuracion SET valor = 'Estimado(a) {nombre}:\\n\\nEl Instituto {institucion} le recuerda que su {concepto} del {curso}, en modalidad {modalidad}, está pronto a vencer el {vencimiento}.\\n\\nMonto: {monto}\\n\\nSi ya realizó el pago, por favor envíenos el comprobante.\\n\\nSaludos,\\nInstituto {institucion}'
                 WHERE clave = 'plantilla_recordatorio_cuerpo' AND valor = 'Hola {nombre},\\n\\nLe recordamos que su {concepto} del curso {curso} por {monto} vence el {vencimiento}.\\n\\nSi ya realizó el pago, por favor envíenos el comprobante.\\n\\nSaludos,\\n{institucion}'",
+        ],
+        4 => [
+            "ALTER TABLE matriculas ADD COLUMN condicion VARCHAR(20) NOT NULL DEFAULT 'REGULAR' AFTER modalidad, ADD KEY idx_condicion (condicion)",
+            "ALTER TABLE estudiantes ADD COLUMN prospecto_condicion VARCHAR(40) NULL AFTER prospecto_estado",
+            // Modalidades de INETEC: presencial, virtual asincrónico, virtual sincrónico y mixto
+            "ALTER TABLE matriculas MODIFY modalidad VARCHAR(30) NOT NULL DEFAULT 'presencial'",
+            "ALTER TABLE matriculas ADD COLUMN rifa TINYINT(1) NOT NULL DEFAULT 0 AFTER condicion",
+            "ALTER TABLE matriculas ADD COLUMN referido_por VARCHAR(150) NULL AFTER rifa",
+            "UPDATE matriculas SET modalidad = 'virtual_sincronico' WHERE modalidad = 'virtual'",
+            "UPDATE estudiantes SET modalidad_interes = 'virtual_sincronico' WHERE modalidad_interes = 'virtual'",
         ],
     ];
 }

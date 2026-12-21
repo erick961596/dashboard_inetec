@@ -82,19 +82,30 @@ function roles_save(): void {
 
 function catalogos_index(): void {
     require_perm('catalogos.admin');
-    view('catalogos', ['title' => 'Sedes, cursos y admisiones', 'sedes' => rows('SELECT * FROM sedes ORDER BY nombre'), 'cursos' => rows('SELECT * FROM cursos ORDER BY activo DESC, nombre'),
-        'admisiones' => rows('SELECT a.*, c.nombre AS curso, s.nombre AS sede, (SELECT COUNT(*) FROM matriculas m WHERE m.admision_id = a.id) AS matriculas FROM admisiones a LEFT JOIN cursos c ON c.id = a.curso_id LEFT JOIN sedes s ON s.id = a.sede_id ORDER BY a.activo DESC, a.fecha_inicio DESC')]);
+    $tab = in_array(input('tab'), ['admisiones', 'cursos', 'sedes'], true) ? input('tab') : 'admisiones';
+    view('catalogos', ['title' => 'Sedes, cursos y admisiones', 'tab' => $tab,
+        'sedes' => rows("SELECT s.*, (SELECT COUNT(*) FROM matriculas m WHERE m.sede_id = s.id AND m.estado = 'activa') AS activas FROM sedes s ORDER BY s.activo DESC, s.nombre"),
+        'cursos' => rows("SELECT c.*, (SELECT COUNT(*) FROM matriculas m WHERE m.curso_id = c.id AND m.estado = 'activa') AS activas,
+            (SELECT COUNT(*) FROM estudiantes e WHERE e.curso_interes_id = c.id AND e.prospecto_estado IS NOT NULL AND e.prospecto_estado NOT IN ('matriculado','no_interesado')) AS interesados
+            FROM cursos c ORDER BY c.activo DESC, c.nombre"),
+        'admisiones' => rows("SELECT a.*, c.nombre AS curso, s.nombre AS sede,
+            (SELECT COUNT(*) FROM matriculas m WHERE m.admision_id = a.id) AS matriculas,
+            (SELECT COUNT(*) FROM matriculas m WHERE m.admision_id = a.id AND m.estado = 'activa') AS activas,
+            (SELECT COUNT(*) FROM matriculas m WHERE m.admision_id = a.id AND m.estado = 'retirada') AS retiradas,
+            (SELECT COUNT(DISTINCT m.estudiante_id) FROM matriculas m JOIN cuotas q ON q.matricula_id = m.id
+                WHERE m.admision_id = a.id AND m.estado = 'activa' AND q.estado = 'pendiente' AND q.fecha_vencimiento < CURDATE()) AS morosos
+            FROM admisiones a LEFT JOIN cursos c ON c.id = a.curso_id LEFT JOIN sedes s ON s.id = a.sede_id ORDER BY a.activo DESC, a.fecha_inicio DESC")]);
 }
 
 function sede_save(): void {
     require_perm('catalogos.admin');
     $id = (int)input('id');
     $d = ['nombre' => mb_substr((string)input('nombre'), 0, 120), 'direccion' => (string)input('direccion') ?: null, 'activo' => input('activo') === '0' ? 0 : 1];
-    if ($d['nombre'] === '') { flash('error', 'El nombre de la sede es obligatorio.'); redirect('catalogos'); }
+    if ($d['nombre'] === '') { flash('error', 'El nombre de la sede es obligatorio.'); redirect('catalogos', ['tab' => 'sedes']); }
     if ($id) { $a = row('SELECT * FROM sedes WHERE id = ?', [$id]) ?? abort(404); q('UPDATE sedes SET nombre = ?, direccion = ?, activo = ? WHERE id = ?', [...array_values($d), $id]); audit('editar', 'sede', $id, "Editó la sede {$d['nombre']}", array_intersect_key($a, $d), $d); }
     else { q('INSERT INTO sedes (nombre, direccion, activo) VALUES (?,?,?)', array_values($d)); audit('crear', 'sede', (int)db()->lastInsertId(), "Creó la sede {$d['nombre']}", null, $d); }
     flash('ok', 'Sede guardada.');
-    redirect('catalogos');
+    redirect('catalogos', ['tab' => 'sedes']);
 }
 
 function curso_save(): void {
@@ -102,11 +113,11 @@ function curso_save(): void {
     $id = (int)input('id');
     $d = ['nombre' => mb_substr((string)input('nombre'), 0, 150), 'duracion_meses' => max(0, (int)input('duracion_meses')),
           'matricula_base' => money_in(input('matricula_base')), 'mensualidad_base' => money_in(input('mensualidad_base')), 'activo' => input('activo') === '0' ? 0 : 1];
-    if ($d['nombre'] === '') { flash('error', 'El nombre del curso es obligatorio.'); redirect('catalogos'); }
+    if ($d['nombre'] === '') { flash('error', 'El nombre del curso es obligatorio.'); redirect('catalogos', ['tab' => 'cursos']); }
     if ($id) { $a = row('SELECT * FROM cursos WHERE id = ?', [$id]) ?? abort(404); q('UPDATE cursos SET nombre = ?, duracion_meses = ?, matricula_base = ?, mensualidad_base = ?, activo = ? WHERE id = ?', [...array_values($d), $id]); audit('editar', 'curso', $id, "Editó el curso {$d['nombre']}", array_intersect_key($a, $d), $d); }
     else { q('INSERT INTO cursos (nombre, duracion_meses, matricula_base, mensualidad_base, activo) VALUES (?,?,?,?,?)', array_values($d)); audit('crear', 'curso', (int)db()->lastInsertId(), "Creó el curso {$d['nombre']}", null, $d); }
     flash('ok', 'Curso guardado.');
-    redirect('catalogos');
+    redirect('catalogos', ['tab' => 'cursos']);
 }
 
 function admision_save(): void {
@@ -115,7 +126,7 @@ function admision_save(): void {
     $f = (string)input('fecha_inicio');
     $d = ['nombre' => mb_substr(trim((string)input('nombre')), 0, 120), 'fecha_inicio' => $f, 'dia_cobro' => min(28, max(1, (int)input('dia_cobro') ?: 1)), 'frecuencia' => input('frecuencia') === 'mensual' ? 'mensual' : 'cada4',
           'curso_id' => (int)input('curso_id') ?: null, 'sede_id' => (int)input('sede_id') ?: null, 'activo' => input('activo') === '0' ? 0 : 1];
-    if (!valid_date($f)) { flash('error', 'Indique la fecha de inicio de la admisión.'); redirect('catalogos'); }
+    if (!valid_date($f)) { flash('error', 'Indique la fecha de inicio de la admisión.'); redirect('catalogos', ['tab' => 'admisiones']); }
     if ($d['nombre'] === '') $d['nombre'] = 'Admisión ' . fdate($f);
     if ($id) {
         $a = row('SELECT * FROM admisiones WHERE id = ?', [$id]) ?? abort(404);
@@ -126,7 +137,7 @@ function admision_save(): void {
         audit('crear', 'admision', (int)db()->lastInsertId(), "Creó la admisión {$d['nombre']} (inicia " . fdate($f) . ', ' . ($d['frecuencia'] === 'cada4' ? 'cobro cada 4 semanas' : "cobro los días {$d['dia_cobro']}") . ')', null, $d);
     }
     flash('ok', 'Admisión guardada.');
-    redirect('catalogos');
+    redirect('catalogos', ['tab' => 'admisiones']);
 }
 
 const CONFIG_CAMPOS = ['institucion_nombre','dia_cobro_general','frecuencia_cobro_general','moneda','mora_interes_desde','mora_tasa_mensual','mora_dias_gracia','comprobante_obligatorio','recordatorio_dias_antes','recordatorio_auto_mora','recordatorio_mora_cada_dias',

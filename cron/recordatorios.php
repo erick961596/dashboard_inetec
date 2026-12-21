@@ -34,7 +34,7 @@ $gestion = function (int $estId, string $nota, string $resultado) {
 $sqlCuotas = "SELECT c.*, e.id AS estudiante_id, e.nombre, e.email, cu.nombre AS curso, m.modalidad FROM cuotas c
     JOIN matriculas m ON m.id = c.matricula_id JOIN estudiantes e ON e.id = m.estudiante_id JOIN cursos cu ON cu.id = m.curso_id
     WHERE c.estado = 'pendiente' AND m.estado = 'activa' AND e.email IS NOT NULL AND e.email <> ''";
-$varsCuota = fn(array $c) => ['nombre' => $c['nombre'], 'curso' => $c['curso'], 'modalidad' => $c['modalidad'], 'concepto' => mb_strtolower($c['concepto']),
+$varsCuota = fn(array $c) => ['nombre' => $c['nombre'], 'curso' => $c['curso'], 'modalidad' => mb_strtolower(modalidad_label($c['modalidad'])), 'concepto' => mb_strtolower($c['concepto']),
     'monto' => money((float)$c['monto'] - (float)$c['pagado']), 'vencimiento' => fdate($c['fecha_vencimiento']),
     'gracia' => (int)setting('mora_dias_gracia', '0'), 'tasa' => rtrim(rtrim(number_format((float)setting('mora_tasa_mensual', '0'), 2, '.', ''), '0'), '.')];
 

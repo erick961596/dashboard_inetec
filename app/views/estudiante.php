@@ -31,7 +31,7 @@ $cumpleHoy = $e['fecha_nacimiento'] && date('md', strtotime($e['fecha_nacimiento
     <section class="card border-gold-300">
       <div class="mb-4 flex flex-wrap items-center gap-3">
         <span class="flex size-10 items-center justify-center rounded-xl bg-gold-50 text-gold-700"><?= icon('sparkles', 'size-5') ?></span>
-        <div class="flex-1"><p class="font-semibold text-slate-900">Prospecto <span class="badge <?= $pcol ?>"><?= $plbl ?></span></p>
+        <div class="flex-1"><p class="font-semibold text-slate-900">Prospecto <span class="badge <?= $pcol ?>"><?= $plbl ?></span><?php if ($e['prospecto_condicion']): ?> <span class="badge amber"><?= e($e['prospecto_condicion']) ?></span><?php endif; ?></p>
           <p class="text-[13px] text-slate-500">Interesado en <strong><?= e($e['curso_interes_id'] ? (array_column($cursos, 'nombre', 'id')[$e['curso_interes_id']] ?? '—') : ($e['curso_interes_texto'] ? $e['curso_interes_texto'] . ' (no disponible)' : 'curso por definir')) ?></strong><?= $e['origen'] ? ' · nos conoció por ' . e($e['origen']) : '' ?></p></div>
         <?php if (can('matricula.crear')): ?><a class="btn primary" href="<?= url('matricula/nueva', ['estudiante' => $e['id']]) ?>"><?= icon('user-plus', 'size-4') ?>Matricular ahora</a><?php endif; ?>
       </div>
@@ -39,13 +39,14 @@ $cumpleHoy = $e['fecha_nacimiento'] && date('md', strtotime($e['fecha_nacimiento
       <form method="post" action="<?= url('estudiantes/' . $e['id'] . '/prospecto') ?>" class="form rounded-2xl bg-slate-50/70 p-4" x-data="{ otro: <?= $e['curso_interes_texto'] && !$e['curso_interes_id'] ? 'true' : 'false' ?> }">
         <?= csrf_field() ?>
         <div class="row">
+          <label>Condición<select name="prospecto_condicion"><option value="">Sin definir</option><?php foreach (condiciones_prospecto() as $cn): ?><option <?= $e['prospecto_condicion'] === $cn ? 'selected' : '' ?>><?= e($cn) ?></option><?php endforeach; ?></select></label>
           <label>Estado<select name="prospecto_estado"><?php foreach ($pe as $k => [$l]) if ($k !== 'matriculado'): ?><option value="<?= $k ?>" <?= ($e['prospecto_estado'] ?? 'nuevo') === $k ? 'selected' : '' ?>><?= $l ?></option><?php endif; ?></select></label>
-          <label>Volver a contactar<input type="date" name="proximo_contacto" value="<?= e($e['proximo_contacto']) ?>"></label>
+          <label>Fecha de próximo seguimiento<input type="date" name="proximo_contacto" value="<?= e($e['proximo_contacto']) ?>"></label>
           <label>Curso de interés<select name="curso_interes_id" @change="otro = $el.value === 'otro'"><option value="">Por definir</option><?php foreach ($cursos as $c): ?><option value="<?= $c['id'] ?>" <?= $e['curso_interes_id'] == $c['id'] ? 'selected' : '' ?>><?= e($c['nombre']) ?></option><?php endforeach; ?><option value="otro" <?= $e['curso_interes_texto'] && !$e['curso_interes_id'] ? 'selected' : '' ?>>Otro (no disponible)…</option></select>
             <input name="curso_interes_texto" value="<?= e($e['curso_interes_texto']) ?>" x-show="otro" x-cloak placeholder="¿Qué curso busca?" class="mt-1.5"></label>
         </div>
         <input type="hidden" name="modalidad_interes" value="<?= e($e['modalidad_interes']) ?>"><input type="hidden" name="sede_interes_id" value="<?= e($e['sede_interes_id']) ?>"><input type="hidden" name="origen" value="<?= e($e['origen']) ?>">
-        <label>Nota de seguimiento (opcional)<textarea name="nota" rows="2" placeholder="Ej.: Le escribí por WhatsApp, espera la próxima admisión"></textarea></label>
+        <label>Comentario (opcional)<textarea name="nota" rows="2" placeholder="Ej.: Le escribí por WhatsApp, espera la próxima admisión"></textarea></label>
         <button class="btn accent">Guardar seguimiento</button>
       </form>
       <?php endif; ?>
@@ -78,7 +79,7 @@ $cumpleHoy = $e['fecha_nacimiento'] && date('md', strtotime($e['fecha_nacimiento
         <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><?= icon('book', 'size-5') ?></span>
         <span class="min-w-0 flex-1">
           <span class="flex flex-wrap items-center gap-2 font-semibold text-slate-900"><?= e($m['curso']) ?> <span class="badge <?= $est_lbl[$m['estado']] ?>"><?= ucfirst($m['estado']) ?></span></span>
-          <span class="block text-[13px] text-slate-500"><?= ucfirst($m['modalidad']) ?> · <?= e($m['sede']) ?><?= $m['admision'] ? ' · ' . e($m['admision']) : '' ?> · desde <?= fdate($m['fecha_matricula']) ?> · mensualidad <?= money($m['mensualidad'] - $m['descuento_mensualidad']) ?><?= ($m['frecuencia'] ?? '') === 'cada4' ? ' cada 4 semanas' : '' ?><?= $m['descuento_mensualidad'] > 0 ? ' (desc. ' . money($m['descuento_mensualidad']) . ')' : '' ?></span>
+          <span class="block text-[13px] text-slate-500"><?= e(modalidad_label($m['modalidad'])) ?> · <span class="font-medium text-brand-700"><?= e($m['condicion'] ?? 'REGULAR') ?></span><?= !empty($m['rifa']) ? ' · 🎟 rifa' : '' ?><?= !empty($m['referido_por']) ? ' · referido por ' . e($m['referido_por']) : '' ?> · <?= e($m['sede']) ?><?= $m['admision'] ? ' · ' . e($m['admision']) : '' ?> · desde <?= fdate($m['fecha_matricula']) ?> · mensualidad <?= money($m['mensualidad'] - $m['descuento_mensualidad']) ?><?= ($m['frecuencia'] ?? '') === 'cada4' ? ' cada 4 semanas' : '' ?><?= $m['descuento_mensualidad'] > 0 ? ' (desc. ' . money($m['descuento_mensualidad']) . ')' : '' ?></span>
         </span>
         <span class="hidden w-40 sm:block"><span class="flex justify-between text-xs text-slate-500"><span><?= $pagadas ?>/<?= $tot ?> pagadas</span></span><span class="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-100"><span class="block h-full rounded-full bg-emerald-500" style="width: <?= $tot ? round($pagadas / $tot * 100) : 0 ?>%"></span></span></span>
         <span class="text-slate-400 transition" :class="open && 'rotate-90'"><?= icon('chevron-right') ?></span>
@@ -131,13 +132,13 @@ $cumpleHoy = $e['fecha_nacimiento'] && date('md', strtotime($e['fecha_nacimiento
     <turbo-frame id="gestiones" class="block">
     <?php require __DIR__ . '/_flash_tpl.php'; ?>
     <section class="card" id="gestiones-card">
-      <h2>Gestiones</h2>
+      <h2><?= $mats ? 'Gestiones' : 'Comentarios y seguimiento' ?></h2>
       <?php if (can('gestiones.crear')): ?>
       <form method="post" action="<?= url('estudiantes/' . $e['id'] . '/gestion') ?>" class="mb-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-3" x-data="{ canal: 'Llamada', res: '' }">
         <?= csrf_field() ?>
         <input type="hidden" name="canal" :value="canal"><input type="hidden" name="resultado" :value="res">
         <div class="mb-2 flex flex-wrap gap-1.5"><?php foreach (canales_gestion() as $c): ?><button type="button" class="rounded-full border px-2.5 py-1 text-xs transition" :class="canal === <?= e(json_encode($c)) ?> ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300'" @click="canal = <?= e(json_encode($c)) ?>"><?= e($c) ?></button><?php endforeach; ?></div>
-        <textarea name="nota" rows="3" required placeholder="¿Qué se habló? Ej.: Se le llamó, promete pagar el viernes por SINPE"></textarea>
+        <textarea name="nota" rows="3" required placeholder="<?= $mats ? '¿Qué se habló? Ej.: Se le llamó, promete pagar el viernes por SINPE' : 'Escriba un comentario. Ej.: Pidió info de horarios, espera la proforma del IMAS' ?>"></textarea>
         <div class="mt-2 flex flex-wrap items-center gap-2">
           <select x-model="res" class="w-auto! flex-1 py-1.5 text-xs"><option value="">Resultado…</option><?php foreach (resultados_gestion() as $r): ?><option><?= e($r) ?></option><?php endforeach; ?></select>
           <?php if (can('cobros.ver') && $mats): ?><select name="area" class="w-auto! py-1.5 text-xs"><option value="cobro">Cobro</option><option value="matricula">Matrícula</option></select><?php else: ?><input type="hidden" name="area" value="matricula"><?php endif; ?>

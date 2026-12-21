@@ -21,6 +21,13 @@ function interes_mora(float $saldo, int $dias): float {
     return round($saldo * ($tasa / 100) / 30 * $cobrables, 2);
 }
 
+/** Modalidades de los cursos. */
+function modalidades(): array { return ['presencial' => 'Presencial', 'virtual_asincronico' => 'Virtual asincrónico', 'virtual_sincronico' => 'Virtual sincrónico', 'mixto' => 'Mixto']; }
+function modalidad_label(?string $k): string { return $k ? (modalidades()[$k] ?? ucfirst($k)) : ''; }
+
+/** Condición de la matrícula (cómo se financia). */
+function condiciones_matricula(): array { return ['REGULAR', 'BECADO', 'IMAS', 'JUDESUR', 'EMPLÉATE', 'MEP', 'INA', 'N/A']; }
+
 /** Frecuencias de cobro de las mensualidades. */
 function frecuencias(): array { return ['mensual' => 'Mismo día de cada mes', 'cada4' => 'Cada 4 semanas']; }
 
@@ -61,6 +68,16 @@ function generar_cuotas(int $matriculaId, array $m): void {
         q('INSERT INTO cuotas (matricula_id, numero, concepto, fecha_vencimiento, monto, estado) VALUES (?,?,?,?,?,?)',
           [$matriculaId, $i, 'Mensualidad ' . $i, $d->format('Y-m-d'), $netoMes, $netoMes > 0 ? 'pendiente' : 'pagada']);
     }
+}
+
+/** Montos que generará una matrícula, por número de cuota (0 = matrícula). */
+function plan_cuotas(array $m): array {
+    $p = [];
+    $netoMat = max(0, (float)$m['monto_matricula'] - (float)$m['descuento_matricula']);
+    if ($netoMat > 0) $p[0] = $netoMat;
+    $netoMes = max(0, (float)$m['mensualidad'] - (float)$m['descuento_mensualidad']);
+    if ($netoMes > 0) for ($i = 1; $i <= (int)$m['cantidad_cuotas']; $i++) $p[$i] = $netoMes;
+    return $p;
 }
 
 /** Recalcula lo pagado y el estado de una cuota según sus pagos vigentes. */

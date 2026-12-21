@@ -59,6 +59,7 @@ function dashboard(): void {
         'sedes' => rows('SELECT * FROM sedes WHERE activo = 1 ORDER BY nombre'),
         'tot' => $tot,
         'top' => array_slice($mor, 0, 10),
+        'rifa' => (int)val("SELECT COUNT(*) FROM matriculas m WHERE m.estado = 'activa' AND m.rifa = 1 $sw", $sp),
         'activos' => (int)val("SELECT COUNT(DISTINCT m.estudiante_id) FROM matriculas m WHERE m.estado = 'activa' $sw", $sp),
         'mat_mes' => (int)val("SELECT COUNT(*) FROM matriculas m WHERE m.fecha_matricula >= ? $sw", array_merge([$mesIni], $sp)),
         'cobrado_mes' => (float)val("SELECT COALESCE(SUM(p.monto + p.interes),0) FROM pagos p JOIN cuotas c ON c.id = p.cuota_id JOIN matriculas m ON m.id = c.matricula_id WHERE p.anulado = 0 AND p.fecha_pago >= ? $sw", array_merge([$mesIni], $sp)),
@@ -83,6 +84,7 @@ function dashboard(): void {
               ORDER BY DATE_FORMAT(e.fecha_nacimiento, '%m%d')", $sp),
         'prospectos' => row("SELECT COUNT(*) AS abiertos, SUM(e.proximo_contacto IS NOT NULL AND e.proximo_contacto <= CURDATE()) AS hoy, SUM(e.created_at >= ?) AS mes
               FROM estudiantes e WHERE NOT EXISTS (SELECT 1 FROM matriculas m WHERE m.estudiante_id = e.id) AND COALESCE(e.prospecto_estado, 'nuevo') IN ('nuevo','contactado','interesado')", [$mesIni]),
+        'seguimientos' => can('prospectos.ver') ? seguimientos_pendientes(7, 12) : [],
         'ult_auditoria' => rows("SELECT * FROM auditoria WHERE accion <> 'login_fallido' ORDER BY id DESC LIMIT 12"),
     ];
     view('dashboard', $data);

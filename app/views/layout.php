@@ -49,6 +49,24 @@ $link = fn($p, $label, $ico) => '<a href="' . url($p) . '" class="nav-link' . ($
       <button type="button" class="btn ghost -ml-1 px-2 lg:hidden" @click="nav = true" aria-label="Menú"><?= icon('menu') ?></button>
       <h1 class="truncate"><?= e($title ?? '') ?></h1>
       <?php if (!empty($subtitle)): ?><span class="hidden truncate text-sm text-slate-500 sm:inline">· <?= e($subtitle) ?></span><?php endif; ?>
+      <?php if (can('prospectos.ver')): $avisos = seguimientos_pendientes(0, 8); $nAvisos = count($avisos); ?>
+      <div class="relative ml-auto" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false">
+        <button type="button" class="relative rounded-xl p-2 text-slate-500 transition hover:bg-white hover:text-brand-700 hover:shadow-sm" @click="open = !open" title="Seguimientos de prospectos" aria-label="Avisos">
+          <?= icon('bell', 'size-5') ?>
+          <?php if ($nAvisos): ?><span class="absolute -right-0.5 -top-0.5 flex min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-5 text-white ring-2 ring-slate-50"><?= $nAvisos >= 8 ? '8+' : $nAvisos ?></span><?php endif; ?>
+        </button>
+        <div x-show="open" x-cloak x-transition.origin.top.right class="absolute right-0 top-full z-30 mt-2 w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-lift">
+          <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3"><p class="text-sm font-semibold text-slate-900">Seguimientos para hoy</p><a class="text-xs font-medium" href="<?= url('prospectos', ['hoy' => 1]) ?>">Ver todos →</a></div>
+          <?php if ($avisos): ?><ul class="max-h-96 divide-y divide-slate-100 overflow-y-auto"><?php foreach ($avisos as $av): [$cuando, $col] = seguimiento_cuando($av); ?>
+            <li><a href="<?= url('estudiantes/' . $av['id']) ?>" class="flex items-start gap-3 px-4 py-3 hover:bg-slate-50 hover:no-underline">
+              <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-gold-50 text-[11px] font-bold text-gold-700"><?= e(iniciales($av['nombre'])) ?></span>
+              <span class="min-w-0 flex-1"><span class="flex items-center justify-between gap-2"><span class="truncate text-sm font-medium text-slate-900"><?= e($av['nombre']) ?></span><span class="badge <?= $col ?> shrink-0"><?= e($cuando) ?></span></span>
+                <span class="block truncate text-xs text-slate-500"><?= e(implode(' · ', array_filter([$av['prospecto_condicion'], $av['curso'], $av['telefono1']]))) ?></span></span></a></li>
+          <?php endforeach; ?></ul>
+          <?php else: ?><p class="px-4 py-6 text-center text-sm text-slate-500">No hay seguimientos pendientes para hoy.</p><?php endif; ?>
+        </div>
+      </div>
+      <?php endif; ?>
     </header>
     <div class="mx-auto max-w-[1400px] px-4 py-5 lg:px-8 lg:py-6">
       <?= $content ?>

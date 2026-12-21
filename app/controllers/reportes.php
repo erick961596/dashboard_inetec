@@ -55,18 +55,19 @@ function reportes_exportar(): void {
             break;
         case 'matriculas':
             $l = rows("SELECT m.*, e.nombre, e.cedula, e.telefono1, e.email, cu.nombre AS curso, s.nombre AS sede, u.nombre AS usuario, a.nombre AS admision FROM matriculas m JOIN estudiantes e ON e.id = m.estudiante_id JOIN cursos cu ON cu.id = m.curso_id JOIN sedes s ON s.id = m.sede_id LEFT JOIN admisiones a ON a.id = m.admision_id LEFT JOIN usuarios u ON u.id = m.created_by WHERE m.fecha_matricula BETWEEN ? AND ? $sw ORDER BY m.fecha_matricula", array_merge($rango, $sp));
-            $sheets['Matrículas'] = ['headers' => ['# Matrícula','Fecha','Estudiante','Cédula','Teléfono','Correo','Curso','Modalidad','Sede','Matrícula','Desc. matrícula','Mensualidad','Desc. mensualidad','Mensualidad neta','Cuotas','Primer vencimiento','Admisión','Estado','Matriculado por'], 'money' => [9, 10, 11, 12, 13],
-                'rows' => array_map(fn($m) => [(int)$m['id'], fdate($m['fecha_matricula']), $m['nombre'], $m['cedula'], $m['telefono1'], $m['email'], $m['curso'], ucfirst($m['modalidad']), $m['sede'], (float)$m['monto_matricula'], (float)$m['descuento_matricula'], (float)$m['mensualidad'], (float)$m['descuento_mensualidad'], (float)$m['mensualidad'] - (float)$m['descuento_mensualidad'], (int)$m['cantidad_cuotas'], fdate($m['primer_vencimiento']), $m['admision'], ucfirst($m['estado']), $m['usuario']], $l)];
+            $sheets['Matrículas'] = ['headers' => ['# Matrícula','Fecha','Estudiante','Cédula','Teléfono','Correo','Curso','Modalidad','Sede','Matrícula','Desc. matrícula','Mensualidad','Desc. mensualidad','Mensualidad neta','Cuotas','Primer vencimiento','Admisión','Estado','Matriculado por','Condición','Frecuencia de cobro','Rifa','Referido por'], 'money' => [9, 10, 11, 12, 13],
+                'rows' => array_map(fn($m) => [(int)$m['id'], fdate($m['fecha_matricula']), $m['nombre'], $m['cedula'], $m['telefono1'], $m['email'], $m['curso'], modalidad_label($m['modalidad']), $m['sede'], (float)$m['monto_matricula'], (float)$m['descuento_matricula'], (float)$m['mensualidad'], (float)$m['descuento_mensualidad'], (float)$m['mensualidad'] - (float)$m['descuento_mensualidad'], (int)$m['cantidad_cuotas'], fdate($m['primer_vencimiento']), $m['admision'], ucfirst($m['estado']), $m['usuario'], $m['condicion'], frecuencias()[$m['frecuencia']] ?? '', $m['rifa'] ? 'Sí' : 'No', $m['referido_por']], $l)];
             break;
         case 'prospectos':
             $l = rows("SELECT e.*, cu.nombre AS curso, s.nombre AS sede, u.nombre AS usuario,
-                (SELECT MAX(g.created_at) FROM gestiones g WHERE g.estudiante_id = e.id) AS ultima
+                (SELECT MAX(g.created_at) FROM gestiones g WHERE g.estudiante_id = e.id) AS ultima,
+                (SELECT g.nota FROM gestiones g WHERE g.estudiante_id = e.id ORDER BY g.id DESC LIMIT 1) AS ultima_nota
                 FROM estudiantes e LEFT JOIN cursos cu ON cu.id = e.curso_interes_id LEFT JOIN sedes s ON s.id = e.sede_interes_id LEFT JOIN usuarios u ON u.id = e.created_by
                 WHERE NOT EXISTS (SELECT 1 FROM matriculas m WHERE m.estudiante_id = e.id) ORDER BY e.created_at DESC");
             $est = prospecto_estados();
-            $sheets['Prospectos'] = ['headers' => ['Nombre','Cédula','Teléfono 1','Teléfono 2','Correo','Curso de interés','Curso no disponible','Modalidad','Sede','Origen','Estado','Próximo contacto','Última gestión','Provincia','Cantón','Registrado','Registrado por'],
-                'rows' => array_map(fn($e) => [$e['nombre'], $e['cedula'], $e['telefono1'], $e['telefono2'], $e['email'], $e['curso'], $e['curso_interes_texto'], ucfirst((string)$e['modalidad_interes']), $e['sede'], $e['origen'],
-                    $est[$e['prospecto_estado'] ?? 'nuevo'][0] ?? '', fdate($e['proximo_contacto']), fdatetime($e['ultima']), $e['provincia'], $e['canton'], fdatetime($e['created_at']), $e['usuario']], $l)];
+            $sheets['Prospectos'] = ['headers' => ['Nombre','Cédula','Teléfono 1','Teléfono 2','Correo','Curso de interés','Curso no disponible','Modalidad','Sede','Origen','Condición','Estado','Próximo seguimiento','Último comentario','Última gestión','Provincia','Cantón','Registrado','Registrado por'],
+                'rows' => array_map(fn($e) => [$e['nombre'], $e['cedula'], $e['telefono1'], $e['telefono2'], $e['email'], $e['curso'], $e['curso_interes_texto'], modalidad_label($e['modalidad_interes']), $e['sede'], $e['origen'], $e['prospecto_condicion'],
+                    $est[$e['prospecto_estado'] ?? 'nuevo'][0] ?? '', fdate($e['proximo_contacto']), $e['ultima_nota'], fdatetime($e['ultima']), $e['provincia'], $e['canton'], fdatetime($e['created_at']), $e['usuario']], $l)];
             break;
         case 'estudiantes':
             $l = rows("SELECT e.*, GROUP_CONCAT(DISTINCT cu.nombre SEPARATOR ', ') AS cursos, GROUP_CONCAT(DISTINCT s.nombre SEPARATOR ', ') AS sedes FROM estudiantes e LEFT JOIN matriculas m ON m.estudiante_id = e.id LEFT JOIN cursos cu ON cu.id = m.curso_id LEFT JOIN sedes s ON s.id = m.sede_id WHERE 1=1 $sw GROUP BY e.id ORDER BY e.nombre", $sp);

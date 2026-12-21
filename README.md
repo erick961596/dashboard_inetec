@@ -121,3 +121,18 @@ El cron diario envía, por cada cuota pendiente de un estudiante con correo:
 
 Los textos se editan en *Configuración → Plantillas* (variables `{nombre} {curso} {modalidad} {concepto} {monto} {vencimiento} {gracia} {tasa}` …). El interés moratorio es diario: saldo × tasa mensual ÷ 30 por día de atraso, contado desde el fin de la gracia (o desde el vencimiento, según Configuración). Por defecto 10% mensual y 3 días de gracia.
 - **Actualización de base de datos**: al subir una versión nueva, las tablas se actualizan solas en la primera visita (`app/lib/migraciones.php`); no hay que reinstalar.
+
+## Matrícula: condición, rifa, referidos y pago inicial
+
+- **Modalidades**: Presencial, Virtual asincrónico, Virtual sincrónico y Mixto.
+- **Condición** de la matrícula: REGULAR, BECADO, IMAS, JUDESUR, EMPLÉATE, MEP, INA, N/A.
+- **Rifa** (sí/no) y **programa de referidos** (nombre de quien lo refirió).
+- **Pago al matricular**: en el paso de pagos se marca lo que paga (matrícula y/o primeras cuotas, admite abonos), el método, la referencia y el comprobante. Solo aparece para usuarios con el permiso *Registrar pagos*.
+- En *Estudiantes* hay filtros por admisión, modalidad, condición, rifa, referidos y monto de matrícula, y el botón **Exportar a Excel** exporta lo filtrado.
+
+## Prospectos
+
+- **Condición** del prospecto (Dar seguimiento, Tiene PP, Proforma IMAS/JUDESUR/EMPLÉATE, Prospecto, Volver a llamar, Para después, Descartar, Referido).
+- **Fecha de próximo seguimiento**: los pendientes de hoy o atrasados aparecen en la campana del encabezado y en el panel general.
+- **Comentarios** desde la lista (botón Comentar) o desde la ficha.
+- **Matricular** un prospecto abre el asistente completo con sus datos e interés precargados (curso, sede, modalidad y la condición de su proforma).
