@@ -7,7 +7,7 @@ Todo queda registrado: quién matriculó, quién editó, quién registró o anul
 
 | Módulo | Qué hace |
 |---|---|
-| **Matrícula** | Registro del estudiante (nombre, cédula, nacimiento, teléfonos, correo, provincia/cantón/distrito, dirección exacta), curso técnico, modalidad, sede, matrícula y mensualidad con sus descuentos. Genera solas la cuota de matrícula y las mensualidades con fecha de vencimiento. Avisa si la cédula ya existe. |
+| **Matrícula** | Asistente por pasos (estudiante → contacto → curso → plan de pagos → confirmar) con vista previa de todas las cuotas y resumen en vivo. Registro del estudiante (nombre, cédula, nacimiento, teléfonos, correo, provincia/cantón/distrito, dirección exacta), curso técnico, modalidad, sede, matrícula y mensualidad con sus descuentos. Genera solas la cuota de matrícula y las mensualidades con fecha de vencimiento. Avisa si la cédula ya existe. |
 | **Gestiones** | Bitácora por estudiante (llamada, WhatsApp, correo, presencial…) con resultado y nota. Se guarda con fecha, hora y usuario y no se puede editar ni borrar. |
 | **Gestiones de cobro** | Lista de morosos: cuotas vencidas, días de atraso, interés moratorio calculado, total a cobrar y última gestión. Filtro "sin gestión hoy" para que el cobrador vea a quién le falta llamar. Envío de correo de cobro con un clic (queda anotado como gestión). |
 | **Pagos** | Registro de pagos sobre una o varias cuotas, abonos parciales, interés cobrado (si se rebaja queda en auditoría), método, referencia y **comprobante** (imagen o PDF guardado en el servidor). Anulación con motivo obligatorio. |
@@ -75,6 +75,21 @@ La pantalla de Configuración muestra la última vez que corrió el cron. Cada e
 - Las carpetas `app/`, `storage/`, `install/` y `cron/` están bloqueadas desde la web; los comprobantes solo se ven con sesión y permiso.
 - Use HTTPS (cPanel → SSL/TLS Status → AutoSSL).
 
+## Interfaz (frontend)
+
+La interfaz usa **Tailwind CSS 4**, **Alpine.js** y **Turbo** (navegación sin recargar la página). Se compilan aparte y el resultado (`assets/dist/`) ya viene incluido en el repositorio, así que **en el hosting no se necesita Node** ni ejecutar nada: solo subir los archivos.
+
+Para cambiar estilos o scripts, en su computadora:
+
+```
+cd frontend
+npm install
+npm run build      # genera ../assets/dist (app.css, app.js y fuentes)
+npm run dev        # recompila automáticamente mientras edita
+```
+
+Luego suba la carpeta `assets/dist/` actualizada (la carpeta `frontend/` no hace falta en el servidor).
+
 ## Estructura
 
 ```
@@ -84,7 +99,8 @@ config.sample.php    Plantilla de configuración
 app/controllers/     Lógica de cada módulo
 app/views/           Pantallas (PHP + HTML)
 app/lib/             Base de datos, permisos, finanzas, correo, Excel
-assets/              CSS, JS y logo
+assets/              Logo y assets/dist (CSS/JS/fuentes compilados)
+frontend/            Código fuente de la interfaz (Tailwind + Alpine + Turbo)
 cron/                Tarea diaria de recordatorios
 install/schema.sql   Tablas, roles y permisos iniciales
 storage/comprobantes Comprobantes subidos (privado)

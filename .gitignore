@@ -2,3 +2,4 @@ config.php
 storage/comprobantes/*
 !storage/comprobantes/.gitkeep
 *.log
+frontend/node_modules/

@@ -1,12 +1,12 @@
-<form class="toolbar" method="get">
+<form class="toolbar" method="get" x-data="liveSearch" @change="queue()" @input="queue()" data-turbo-frame="resultados" data-turbo-action="advance">
   <label>Desde<input type="date" name="desde" value="<?= e($desde) ?>"></label><label>Hasta<input type="date" name="hasta" value="<?= e($hasta) ?>"></label>
   <select name="sede"><option value="">Sede</option><?php foreach ($sedes as $s): ?><option value="<?= $s['id'] ?>" <?= input('sede') == $s['id'] ? 'selected' : '' ?>><?= e($s['nombre']) ?></option><?php endforeach; ?></select>
   <select name="metodo"><option value="">Método</option><?php foreach (metodos_pago() as $mp): ?><option <?= input('metodo') === $mp ? 'selected' : '' ?>><?= e($mp) ?></option><?php endforeach; ?></select>
   <select name="usuario"><option value="">Registrado por</option><?php foreach ($usuarios as $x): ?><option value="<?= $x['id'] ?>" <?= input('usuario') == $x['id'] ? 'selected' : '' ?>><?= e($x['nombre']) ?></option><?php endforeach; ?></select>
   <label class="check"><input type="checkbox" name="anulados" value="1" <?= input('anulados') === '1' ? 'checked' : '' ?>> Incluir anulados</label>
-  <button class="btn">Filtrar</button>
-  <?php if (can('reportes.exportar')): ?><a class="btn" href="<?= url('reportes/exportar', ['tipo' => 'pagos', 'desde' => $desde, 'hasta' => $hasta, 'sede' => input('sede')]) ?>">⇩ Excel</a><?php endif; ?>
+  <?php if (can('reportes.exportar')): ?><a class="btn" href="<?= url('reportes/exportar', ['tipo' => 'pagos', 'desde' => $desde, 'hasta' => $hasta, 'sede' => input('sede')]) ?>" data-turbo="false"><?= icon('download', 'size-4') ?>Excel</a><?php endif; ?>
 </form>
+<turbo-frame id="resultados" data-turbo-action="advance" class="block transition-opacity aria-busy:opacity-50">
 <div class="kpis">
   <div class="kpi ok"><span>Total cobrado</span><strong><?= money($suma['principal'] + $suma['interes']) ?></strong></div>
   <div class="kpi"><span>Principal</span><strong><?= money($suma['principal']) ?></strong></div>
@@ -26,3 +26,4 @@
   </tr><?php endforeach; if (!$lista): ?><tr><td colspan="8" class="muted">Sin pagos en el periodo.</td></tr><?php endif; ?></tbody>
 </table></div></div>
 <?php require __DIR__ . '/_pager.php'; ?>
+</turbo-frame>

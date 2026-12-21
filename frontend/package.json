@@ -1,0 +1,21 @@
+{
+  "name": "inetec-panel-frontend",
+  "private": true,
+  "description": "Build del frontend del panel INETEC. Genera ../assets/dist (se sube tal cual al hosting).",
+  "scripts": {
+    "build:css": "tailwindcss -i src/app.css -o ../assets/dist/app.css --minify",
+    "build:js": "esbuild src/app.js --bundle --minify --format=iife --target=es2019 --outfile=../assets/dist/app.js",
+    "build:fonts": "node scripts/copy-fonts.mjs",
+    "build": "npm run build:fonts && npm run build:css && npm run build:js",
+    "dev": "npm run build:fonts && (tailwindcss -i src/app.css -o ../assets/dist/app.css --watch & esbuild src/app.js --bundle --format=iife --outfile=../assets/dist/app.js --watch)"
+  },
+  "devDependencies": {
+    "@alpinejs/collapse": "^3.17.6",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@hotwired/turbo": "^8.0.23",
+    "@tailwindcss/cli": "^4.3.5",
+    "alpinejs": "^3.17.6",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5"
+  }
+}

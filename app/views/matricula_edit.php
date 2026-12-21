@@ -1,4 +1,4 @@
-<form method="post" action="<?= url('matriculas/' . $m['id'] . '/editar') ?>" class="card form" data-matricula-form>
+<form method="post" action="<?= url('matriculas/' . $m['id'] . '/editar') ?>" class="card form">
   <?= csrf_field() ?>
   <div class="alert info">Matrícula #<?= $m['id'] ?> de <strong><?= e($e['nombre']) ?></strong> · matriculado el <?= fdate($m['fecha_matricula']) ?></div>
   <?php require __DIR__ . '/_matricula_campos.php'; ?>

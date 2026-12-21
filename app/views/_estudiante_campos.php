@@ -2,7 +2,7 @@
 <fieldset><legend>Datos personales</legend>
 <div class="row">
   <label class="w2">Nombre completo *<input name="nombre" value="<?= e($v('nombre')) ?>" required maxlength="150"></label>
-  <label>Cédula *<input name="cedula" value="<?= e($v('cedula')) ?>" required maxlength="30" data-cedula="<?= (int)($e['id'] ?? 0) ?>"><small class="hint" id="cedula-hint"></small></label>
+  <label x-data="cedulaCheck(<?= (int)($e['id'] ?? 0) ?>)">Cédula *<input name="cedula" value="<?= e($v('cedula')) ?>" required maxlength="30" @blur="check($el.value)"><a x-show="existe" x-cloak :href="existe?.url" class="text-xs text-rose-600" x-text="'Ya existe: ' + (existe?.nombre || '')"></a></label>
   <label>Fecha de nacimiento<input type="date" name="fecha_nacimiento" value="<?= e($v('fecha_nacimiento')) ?>"></label>
 </div>
 <div class="row">

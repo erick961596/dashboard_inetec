@@ -7,7 +7,7 @@ DirectoryIndex index.php
   # Instalado en inetec.cr/panel. Si lo mueve a otra carpeta, cambie esta línea (en la raíz: RewriteBase /)
   RewriteBase /panel/
   # Bloquear carpetas internas
-  RewriteRule ^(app|storage|install|cron)(/|$) - [F,L]
+  RewriteRule ^(app|storage|install|cron|frontend)(/|$) - [F,L]
   RewriteRule ^config(\.sample)?\.php$ - [F,L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
